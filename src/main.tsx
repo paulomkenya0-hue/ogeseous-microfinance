@@ -21,7 +21,7 @@ if (restored) history.replaceState(null, '', restored)
 createRoot(root).render(
   <StrictMode>
     {/* Outside the router on purpose: this has to catch a failure in the router itself. */}
-    <ErrorBoundary title="OGESEOUS Microfinance could not start">
+    <ErrorBoundary title="Ogeeseous Microfinance Co. Ltd could not start">
       {/*
         basename is not optional here. The app is served from /ogeseous-microfinance/ on GitHub
         Pages, and without it React Router treats that prefix as part of the route — so every URL

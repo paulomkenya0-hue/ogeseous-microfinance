@@ -82,7 +82,7 @@ function ReferralPrompt({ userId }: { userId: string }) {
   ]
 
   return (
-    <Card title="How did you hear about OGESEOUS?">
+    <Card title="How did you hear about Ogeeseous Microfinance Co. Ltd?">
       <div className="space-y-2 text-sm">
         {options.map(([v, label]) => (
           <label key={v} className="flex items-center gap-2">
@@ -263,7 +263,7 @@ export default function Dashboard() {
           <>
             <p className="text-sm text-slate-600">{STATUS_EXPLAIN[NOT_APPLIED]}</p>
             <p className="mt-1 text-sm text-slate-600">
-              Applying takes seven short steps. You can stop at any point and come back later — a
+              Applying takes six short steps. You can stop at any point and come back later — a
               part-finished application is saved, not lost.
             </p>
             <Link to="/loan/apply" className="btn-primary mt-4 inline-block">
@@ -303,7 +303,7 @@ export default function Dashboard() {
 
             {actionRequired && application?.action_required_note && (
               <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                <p className="font-semibold">OGESEOUS needs something from you</p>
+                <p className="font-semibold">Ogeeseous Microfinance Co. Ltd needs something from you</p>
                 <p className="mt-1">{application.action_required_note}</p>
                 <p className="mt-1 text-xs">
                   If you have already sent it, or you would like to explain, call or visit the
@@ -360,7 +360,7 @@ export default function Dashboard() {
 
             {isDraft && (
               <p className="mt-2 text-xs text-slate-500">
-                Nothing here has been sent to OGESEOUS yet. Review is only started when you submit.
+                Nothing here has been sent to Ogeeseous Microfinance Co. Ltd yet. Review is only started when you submit.
               </p>
             )}
           </>
@@ -442,7 +442,7 @@ export default function Dashboard() {
       <Card title="Account management">
         <p className="text-sm text-slate-600">
           For your security and the integrity of loan records, account closure is handled
-          by OGESEOUS management. Contact the Manager or Super Administrator to request
+          by Ogeeseous Microfinance Co. Ltd management. Contact the Manager or Super Administrator to request
           account closure or correction of your personal information.
         </p>
       </Card>

@@ -15,6 +15,7 @@ import {
 } from '../components/ui'
 import { ROLE_LABELS, STAFF_ROLES, universityName } from '../config/site'
 import { APP_DOC_TYPES } from '../lib/application'
+import { resetPublicContact } from '../lib/publicSettings'
 
 type Setting = { key: string; value: string; updated_at: string; updated_by: string | null }
 type SettingChange = {
@@ -48,6 +49,9 @@ type Field = {
   label: string
   hint?: string
   kind: 'money' | 'int' | 'rate' | 'months' | 'text' | 'bool' | 'docs'
+  /** Whole-number bounds, for kinds where the database would otherwise be the first to object. */
+  min?: number
+  max?: number
 }
 
 const MONEY_FIELDS: Field[] = [
@@ -87,18 +91,67 @@ const CONTACT_FIELDS: Field[] = [
   { key: 'institution_email', label: 'Institution email', kind: 'text' },
   { key: 'institution_phone', label: 'Institution phone', kind: 'text' },
   { key: 'institution_address', label: 'Institution address', kind: 'text' },
+  {
+    key: 'institution_hours',
+    label: 'Working hours',
+    hint: 'Shown on the public About and Contact pages. Leave empty and the site says "not yet published".',
+    kind: 'text',
+  },
+]
+
+/**
+ * Session timeout (Module 7). The value is read by every signed-in page through
+ * public_setting('session_timeout_minutes'), so changing it here changes the inactivity timeout
+ * for all roles without a redeploy. The database refuses anything outside 1-720 minutes; the
+ * bounds are duplicated here only so the form says so before the round trip.
+ */
+const SECURITY_FIELDS: Field[] = [
+  {
+    key: 'session_timeout_minutes',
+    label: 'Idle session timeout (minutes)',
+    hint: 'A signed-in user is signed out after this many minutes without activity, for every role. A warning appears one minute before. Default 15.',
+    kind: 'int',
+    min: 1,
+    max: 720,
+  },
+]
+
+/** Module 8/9 SMS controls. sms_enabled is intentionally false until a manager configures Twilio secrets. */
+const SMS_FIELDS: Field[] = [
+  {
+    key: 'sms_enabled',
+    label: 'SMS enabled',
+    hint: 'true or false. This does not create or validate Twilio credentials; those live only in Supabase Secrets.',
+    kind: 'bool',
+  },
+  {
+    key: 'sms_due_days',
+    label: 'Queue due reminders this many days ahead',
+    hint: 'Used by queue_due_sms_reminders(); the queue is not sent unless the Edge Function is invoked.',
+    kind: 'int',
+    min: 0,
+    max: 365,
+  },
+  {
+    key: 'sms_arrears_days',
+    label: 'Arrears reminder lag (days)',
+    hint: 'A stored reminder policy value for future scheduled arrears batches. Default 1.',
+    kind: 'int',
+    min: 0,
+    max: 365,
+  },
 ]
 
 /**
  * The two rules the application wizard asks about on every run.
  *
- * They are settings rather than constants because they are policy, not engineering: OGESEOUS
+ * They are settings rather than constants because they are policy, not engineering: Ogeeseous Microfinance Co. Ltd
  * decides whether a guarantor is needed and which documents a student must attach. Both are read by
  * the database at submission time, so changing them here changes what the server accepts — there is
  * no second copy in the frontend to fall out of step.
  *
  * TODO(OGESEOUS): the values below are the defaults migration 014 installed, chosen to be the
- * stricter of the plausible options. Neither has been confirmed by OGESEOUS. Turning
+ * stricter of the plausible options. Neither has been confirmed by Ogeeseous Microfinance Co. Ltd. Turning
  * `guarantor_required` off does not stop a student filling one in; it only stops the wizard
  * refusing to submit without one.
  */
@@ -142,7 +195,12 @@ function validate(field: Field, raw: string): string | null {
   const n = Number(v)
   if (!Number.isFinite(n)) return 'Enter a number.'
   if (field.kind === 'money') return n < 0 ? 'Cannot be negative.' : null
-  if (field.kind === 'int') return n < 0 || !Number.isInteger(n) ? 'Enter a whole number.' : null
+  if (field.kind === 'int') {
+    if (!Number.isInteger(n)) return 'Enter a whole number.'
+    if (field.min !== undefined && n < field.min) return `Enter ${field.min} or more.`
+    if (field.max !== undefined && n > field.max) return `Enter ${field.max} or less.`
+    return null
+  }
   if (field.kind === 'rate') return n < 0 || n > 100 ? 'Enter a percentage between 0 and 100.' : null
   return null
 }
@@ -235,6 +293,9 @@ export default function AdminSettings() {
       return
     }
     setSaved(`${field.label} saved.`)
+    // The public pages memoise these for a minute; drop the memo so the footer and the Contact
+    // page show what was just saved rather than what was there when they were opened.
+    if (field.key.startsWith('institution_')) resetPublicContact()
     void loadSettings()
   }
 
@@ -334,7 +395,7 @@ export default function AdminSettings() {
           <Card title="Repayment terms and interest">
             {grouped(TERMS_FIELDS)}
             <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-              These ship with defaults that OGESEOUS has NOT yet confirmed. Setting an interest rate
+              These ship with defaults that Ogeeseous Microfinance Co. Ltd has NOT yet confirmed. Setting an interest rate
               is a commercial and legal decision — including, in Tanzania, whether and how the
               institution is permitted to charge it, and on which convention. Confirm both before
               leaving a non-zero rate here.
@@ -352,8 +413,22 @@ export default function AdminSettings() {
             </p>
           </Card>
 
-          <Card title="Institution details" hint="Used in reports and correspondence. The public site reads its copy from src/config/site.ts at build time.">
+          <Card title="Institution details" hint="Shown on the public About and Contact pages and in the site footer. Saved values take effect without a redeploy.">
             {grouped(CONTACT_FIELDS)}
+          </Card>
+
+          <Card title="Session timeout" hint="Read by every signed-in page through public_setting('session_timeout_minutes'). Applies to all roles, including yours.">
+            {grouped(SECURITY_FIELDS)}
+          </Card>
+
+          <Card title="SMS reminders" hint="Twilio delivery requires Supabase secrets, an SMS-enabled setting, and an Edge Function invocation. The browser never holds provider credentials.">
+            {grouped(SMS_FIELDS)}
+            <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+              Default is not enabled. Configure <b>TWILIO_ACCOUNT_SID</b>, <b>TWILIO_AUTH_TOKEN</b>,
+              and <b>TWILIO_MESSAGE_SERVICE_SID</b> as Supabase Secrets, deploy the Edge Function,
+              then set SMS enabled to true. Until the function has been invoked, queued SMS remains
+              queued and no message is sent.
+            </p>
           </Card>
         </>
       )}

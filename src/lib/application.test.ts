@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
+  APP_DOC_HINTS,
+  APP_DOC_LABELS,
   contactStepDone,
   DECLARABLE_UNIVERSITIES,
   documentsStepDone,
-  financialStepDone,
+  EDUCATION_LABELS,
+  EDUCATION_LEVELS,
   guarantorStepDone,
+  identityStepDone,
   isEditable,
   isOneOf,
   loanStepDone,
   maskInitials,
   missingDocuments,
   monthsLabel,
+  NIDA_DIGITS,
   needsRegisterLookup,
   nextStep,
   prevStep,
@@ -22,29 +27,32 @@ import {
   type DraftFacts,
 } from './application'
 
-/** A draft with everything filled in — the baseline each test subtracts from. */
+/**
+ * A draft with everything filled in — the baseline each test subtracts from.
+ *
+ * Migration 037 removed the financial fields from DraftFacts along with the Financial wizard
+ * step, and added the two identity answers plus the guarantor's registration number. The
+ * emergency contact is filled in here because it stopped being optional at the same time.
+ */
 const FULL: DraftFacts = {
   student_confirmed_at: '2026-01-05T09:00:00Z',
+  education_level: 'BACHELOR',
+  nida_number: '19981234567890123456',
   amount: 1_000_000,
   purpose: 'TUITION_FEES',
   purpose_other: null,
   repayment_period_months: 3,
-  monthly_income: 250_000,
-  income_source: 'SELF_EMPLOYED',
-  monthly_expenses: 120_000,
-  has_financial_support: false,
-  support_amount: null,
-  support_source: null,
   guarantor_full_name: 'Joseph Mwakasege',
   guarantor_relationship: 'Uncle',
   guarantor_phone: '0754123456',
   guarantor_national_id: '199812345678',
   guarantor_address: 'Mbeya, Tanzania',
+  guarantor_registration_number: 'HD/2021/00123',
   phone: '0755987654',
   address: 'Nyerere Road, Mbeya',
-  emergency_contact_name: null,
-  emergency_contact_relationship: null,
-  emergency_contact_phone: null,
+  emergency_contact_name: 'Anna Mwakasege',
+  emergency_contact_relationship: 'Mother',
+  emergency_contact_phone: '0765432109',
 }
 
 const REQUIRED = ['STUDENT_ID', 'NATIONAL_ID', 'GUARANTOR_ID']
@@ -84,15 +92,26 @@ describe('which step 1 branch a university selects', () => {
 })
 
 describe('step navigation', () => {
-  it('walks forward and back through seven steps and stops at both ends', () => {
-    expect(WIZARD_STEPS).toHaveLength(7)
+  it('walks forward and back through six steps and stops at both ends', () => {
+    // Seven before migration 037 removed the Financial step.
+    expect(WIZARD_STEPS).toHaveLength(6)
     expect(nextStep('student')).toBe('contact')
+    expect(nextStep('contact')).toBe('loan')
+    expect(nextStep('loan')).toBe('guarantor')
     expect(nextStep('review')).toBeNull()
     expect(prevStep('student')).toBeNull()
     expect(prevStep('contact')).toBe('student')
     expect(prevStep('loan')).toBe('contact')
+    expect(prevStep('guarantor')).toBe('loan')
     // Back from review returns to documents, never past it.
     expect(prevStep('review')).toBe('documents')
+  })
+
+  it('has no Financial step anywhere in the journey', () => {
+    // The tests, DraftFacts and resumeStep were all rewritten around its absence. A
+    // reintroduction has to be a decision, and this is the thing that should be read first.
+    expect(WIZARD_STEPS).not.toContain('financial')
+    expect(PROGRESS_ITEMS.map((s) => s.key)).not.toContain('financial')
   })
 
   it('asks for contact details before loan details', () => {
@@ -104,7 +123,7 @@ describe('step navigation', () => {
 
   it('numbers the steps from one, and never reports zero', () => {
     expect(stepNumber('student')).toBe(1)
-    expect(stepNumber('review')).toBe(7)
+    expect(stepNumber('review')).toBe(6)
   })
 
   it('reads as the journey a student is told about, ending on Submitted', () => {
@@ -112,7 +131,6 @@ describe('step navigation', () => {
       'Student',
       'Contact',
       'Loan Details',
-      'Financial',
       'Guarantor',
       'Documents',
       'Review',
@@ -131,34 +149,24 @@ describe('step navigation', () => {
   })
 })
 
-describe('steps 2 and 4 are independent of each other', () => {
-  // The reason the database has save_application_loan() and save_application_financial() rather than
-  // one save_application_details(). These are the properties the split was chosen to guarantee; if a
-  // future change merges them back, this test is the thing that should be read before doing so.
-  const loanOnly: DraftFacts = {
-    ...FULL,
-    monthly_income: null,
-    income_source: null,
-    monthly_expenses: null,
-    has_financial_support: null,
-  }
+describe('the identity answers are independent of the loan answers', () => {
+  // The reason save_application_identity() is a separate function from save_application_loan():
+  // each validates only the group it writes. These are the properties that split guarantees.
+  const noIdentity: DraftFacts = { ...FULL, education_level: null, nida_number: null }
 
-  it('a finished loan step stays finished when the income fields are still empty', () => {
-    // Step 2 has never seen the financial questions. A combined save would either refuse the amount
-    // until the student reached step 4, or silently ignore the missing arguments — and a field that
-    // can never be cleared is worse than one that must be typed.
-    expect(loanStepDone(loanOnly)).toBe(true)
-    expect(financialStepDone(loanOnly)).toBe(false)
+  it('a finished loan step stays finished when the identity answers are missing', () => {
+    expect(loanStepDone(noIdentity)).toBe(true)
+    expect(identityStepDone(noIdentity)).toBe(false)
   })
 
-  it('and the reverse: clearing an income does not un-finish the loan', () => {
-    const cleared: DraftFacts = { ...FULL, monthly_income: null, income_source: null }
-    expect(financialStepDone(cleared)).toBe(false)
-    expect(loanStepDone(cleared)).toBe(true)
+  it('and the reverse: a filled-in identity does not finish the loan', () => {
+    const noLoan: DraftFacts = { ...FULL, amount: null, purpose: null }
+    expect(identityStepDone(noLoan)).toBe(true)
+    expect(loanStepDone(noLoan)).toBe(false)
   })
 
-  it('asks for the first unfinished step, so a loan-only draft resumes on Financial', () => {
-    expect(resumeStep(loanOnly, REQUIRED, OPTS)).toBe('financial')
+  it('sends an identity-less draft back to step 1 rather than forwards', () => {
+    expect(resumeStep(noIdentity, REQUIRED, OPTS)).toBe('student')
   })
 })
 
@@ -191,9 +199,9 @@ describe('missingDocuments', () => {
 
 describe('per-step completeness', () => {
   it('treats a fully filled draft as complete everywhere', () => {
+    expect(identityStepDone(FULL)).toBe(true)
     expect(loanStepDone(FULL)).toBe(true)
     expect(contactStepDone(FULL)).toBe(true)
-    expect(financialStepDone(FULL)).toBe(true)
     expect(guarantorStepDone(FULL, true)).toBe(true)
   })
 
@@ -210,26 +218,44 @@ describe('per-step completeness', () => {
     expect(contactStepDone({ ...FULL, phone: '0755 987' })).toBe(false)
   })
 
-  it('only demands support details when the student said they receive support', () => {
-    expect(financialStepDone({ ...FULL, has_financial_support: false })).toBe(true)
-    expect(financialStepDone({ ...FULL, has_financial_support: true, support_amount: null })).toBe(false)
-    expect(
-      financialStepDone({ ...FULL, has_financial_support: true, support_amount: 50_000, support_source: null }),
-    ).toBe(false)
-    expect(
-      financialStepDone({
-        ...FULL,
-        has_financial_support: true,
-        support_amount: 50_000,
-        support_source: 'University bursary',
-      }),
-    ).toBe(true)
+  it('counts twenty NIDA digits whether or not they are hyphenated', () => {
+    // The card prints them 8-5-5-2; the student may paste either form. Only the digit count is
+    // the rule, which is the same rule the database CHECK applies after stripping.
+    expect(NIDA_DIGITS).toBe(20)
+    expect(identityStepDone({ ...FULL, nida_number: '19981234-56789-01234-56' })).toBe(true)
+    expect(identityStepDone({ ...FULL, nida_number: '19981234 56789 01234 56' })).toBe(true)
+    expect(identityStepDone({ ...FULL, nida_number: '1998123456789012345' })).toBe(false)
+    expect(identityStepDone({ ...FULL, nida_number: 'ABCDEFGHIJKLMNOPQRST' })).toBe(false)
+    expect(identityStepDone({ ...FULL, nida_number: null })).toBe(false)
+  })
+
+  it('accepts an education level in any case and rejects one that is not on the list', () => {
+    // The dropdown writes the code, but a restored profile row may arrive upper- or lower-case,
+    // and the database CHECK is the authority on what the codes are.
+    expect(identityStepDone({ ...FULL, education_level: 'bachelor' })).toBe(true)
+    expect(identityStepDone({ ...FULL, education_level: 'PHD' })).toBe(false)
+    expect(identityStepDone({ ...FULL, education_level: null })).toBe(false)
+  })
+
+  it('demands the whole emergency contact now that it is mandatory', () => {
+    // Before migration 037 the emergency contact was optional and contactStepDone ignored it
+    // entirely, so FULL used to carry three nulls here. Migration 037 requires all three at save
+    // time and again at submit, so the mirror has to require them too — otherwise the wizard would
+    // call a step finished and the server would refuse it.
+    expect(contactStepDone({ ...FULL, emergency_contact_name: null })).toBe(false)
+    expect(contactStepDone({ ...FULL, emergency_contact_relationship: null })).toBe(false)
+    expect(contactStepDone({ ...FULL, emergency_contact_phone: null })).toBe(false)
+    expect(contactStepDone({ ...FULL, emergency_contact_name: '  ' })).toBe(false)
+    expect(contactStepDone({ ...FULL, emergency_contact_phone: '0755 987' })).toBe(false)
   })
 
   it('rejects a guarantor with a missing field only while the guarantor is required', () => {
     const incomplete = { ...FULL, guarantor_national_id: null }
     expect(guarantorStepDone(incomplete, true)).toBe(false)
     expect(guarantorStepDone(incomplete, false)).toBe(true)
+    // The registration number joined the block in 037 and is required with the rest of it.
+    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: null }, true)).toBe(false)
+    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: null }, false)).toBe(true)
   })
 })
 
@@ -286,9 +312,70 @@ describe('resumeStep', () => {
   it('points at the first unfinished step, not the last one touched', () => {
     expect(resumeStep({ ...FULL, amount: null }, REQUIRED, OPTS)).toBe('loan')
     expect(resumeStep({ ...FULL, address: null }, REQUIRED, OPTS)).toBe('contact')
-    expect(resumeStep({ ...FULL, monthly_income: null }, REQUIRED, OPTS)).toBe('financial')
+    expect(resumeStep({ ...FULL, education_level: null }, REQUIRED, OPTS)).toBe('student')
+    expect(resumeStep({ ...FULL, nida_number: null }, REQUIRED, OPTS)).toBe('student')
+    expect(resumeStep({ ...FULL, emergency_contact_phone: null }, REQUIRED, OPTS)).toBe('contact')
     expect(resumeStep({ ...FULL, guarantor_phone: null }, REQUIRED, OPTS)).toBe('guarantor')
     expect(resumeStep(FULL, ['STUDENT_ID'], OPTS)).toBe('documents')
+  })
+
+  it('sends a student who confirmed before 037 back to step 1 for the two new answers', () => {
+    // The dangerous case: a record confirmed and a loan filled in, but no education level and no
+    // NIDA number, because neither was asked for when they confirmed. Step 1 is where they are
+    // asked, so step 1 is where they are sent — landing on step 2 would hide it until submit.
+    expect(resumeStep({ ...FULL, education_level: null, nida_number: null }, REQUIRED, OPTS)).toBe(
+      'student',
+    )
+  })
+
+  it('sends a student who never opened the contact step back for the emergency contact', () => {
+    // Same shape of problem: an old draft whose emergency contact is empty. validate_application_
+    // submission() would refuse it, so the wizard has to ask before it offers the submit button.
+    expect(resumeStep({ ...FULL, emergency_contact_name: null }, REQUIRED, OPTS)).toBe('contact')
+  })
+})
+
+describe('the education level list is the list the database allows', () => {
+  it('offers exactly the seven levels of student_profiles_education_level_check', () => {
+    // Migration 037. If this and the constraint ever disagree the database wins and the form
+    // shows the error the database gave.
+    expect([...EDUCATION_LEVELS]).toEqual([
+      'FORM_SIX',
+      'CERTIFICATE',
+      'DIPLOMA',
+      'BACHELOR',
+      'MASTERS',
+      'DOCTORATE',
+      'OTHER',
+    ])
+  })
+
+  it('labels every level, and says what OTHER is really for', () => {
+    // This application exists to lend to university students, so an applicant who is not one is a
+    // real and expected case that has to be answerable without leaving the field blank.
+    for (const level of EDUCATION_LEVELS) expect(EDUCATION_LABELS[level]).toBeTruthy()
+    expect(EDUCATION_LABELS.OTHER).toContain('Not a university student')
+  })
+})
+
+describe('the four document types are unchanged', () => {
+  it('is still the list required_document_types() and the database CHECK hold', () => {
+    // Module 4 tightened the wording, not the set. AdminSettings.validate() refuses anything
+    // outside these four, so adding a fifth here without the database would be a silent no-op.
+    expect(missingDocuments(['STUDENT_ID', 'NATIONAL_ID', 'GUARANTOR_ID'], [])).toEqual([
+      'STUDENT_ID',
+      'NATIONAL_ID',
+      'GUARANTOR_ID',
+    ])
+  })
+
+  it('describes each one precisely enough to upload the right thing', () => {
+    expect(APP_DOC_LABELS.STUDENT_ID).toBe('Student ID')
+    expect(APP_DOC_LABELS.NATIONAL_ID).toBe('National ID (NIDA)')
+    // The hint points back at the step the number came from, and at the guarantor's number.
+    expect(APP_DOC_HINTS.NATIONAL_ID).toContain('step 1')
+    expect(APP_DOC_HINTS.GUARANTOR_ID).toContain('registration number')
+    expect(APP_DOC_HINTS.OTHER).toContain('Optional')
   })
 })
 

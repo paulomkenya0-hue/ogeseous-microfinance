@@ -9,6 +9,7 @@ import { universityName, site } from '../config/site'
 import { openDocument } from '../lib/storage'
 import {
   APP_DOC_LABELS,
+  EDUCATION_LABELS,
   STATUS_EXPLAIN,
   STATUS_LABEL,
   TERMS_STATUS_LABEL,
@@ -36,11 +37,15 @@ type App = {
   has_financial_support: boolean | null
   support_amount: number | null
   support_source: string | null
+  // Identity, added by migration 037. NULL on every application submitted before it.
+  education_level: string | null
+  nida_number: string | null
   guarantor_full_name: string | null
   guarantor_relationship: string | null
   guarantor_phone: string | null
   guarantor_national_id: string | null
   guarantor_address: string | null
+  guarantor_registration_number: string | null
   programme: string | null
   year_of_study: string | null
   verification_method: string | null
@@ -278,10 +283,12 @@ export default function ApplicationView() {
       doc.text('Student Loan Application', 14, 38)
 
       let y = 50
+      let section = 0
       const heading = (t: string) => {
+        section += 1
         doc.setFontSize(11)
         doc.setTextColor(...NAVY)
-        doc.text(t, 14, y)
+        doc.text(`${section}. ${t}`, 14, y)
         y += 8
       }
       const row = (label: string, value: string | null | undefined) => {
@@ -294,41 +301,60 @@ export default function ApplicationView() {
         y += 8
       }
 
-      heading('1. Student details')
+      heading('Student details')
       row('Application no.', app.application_number ?? 'Not submitted')
       row('Full name', profile.full_name)
       row('University', universityName(profile.university))
       row('Registration no.', profile.registration_number)
       row('Programme', app.programme)
       row('Year of study', app.year_of_study)
+      row(
+        'Education level',
+        app.education_level
+          ? EDUCATION_LABELS[app.education_level] ?? app.education_level
+          : 'Not given',
+      )
+      row('NIDA number', app.nida_number)
 
       y += 4
-      heading('2. Loan details')
+      heading('Loan details')
       row('Amount requested', tzs(app.amount))
       row('Purpose', purposeText(app.purpose, app.purpose_other))
       row('Repayment period', app.repayment_period_months ? `${app.repayment_period_months} months` : null)
 
-      y += 4
-      heading('3. Financial information')
-      row('Monthly income', tzs(app.monthly_income))
-      row('Source of income', app.income_source)
-      row('Monthly expenses', tzs(app.monthly_expenses))
-      row(
-        'Financial support',
-        app.has_financial_support ? `${tzs(app.support_amount)} from ${app.support_source ?? '—'}` : 'None',
-      )
+      // Financial information only when there is some. Migration 037 stopped asking for it, so a
+      // new application has nothing here and four rows of dashes would read as an omission rather
+      // than as a question that is no longer asked. Applications submitted before it still print
+      // every figure they were collected with.
+      const hasFinancial =
+        app.monthly_income !== null ||
+        app.monthly_expenses !== null ||
+        !!app.income_source ||
+        app.has_financial_support === true
+      if (hasFinancial) {
+        y += 4
+        heading('Financial information')
+        row('Monthly income', tzs(app.monthly_income))
+        row('Source of income', app.income_source)
+        row('Monthly expenses', tzs(app.monthly_expenses))
+        row(
+          'Financial support',
+          app.has_financial_support ? `${tzs(app.support_amount)} from ${app.support_source ?? '—'}` : 'None',
+        )
+      }
 
       if (app.guarantor_full_name) {
         y += 4
-        heading('4. Guarantor')
+        heading('Guarantor')
         row('Full name', app.guarantor_full_name)
         row('Relationship', app.guarantor_relationship)
         row('Phone', app.guarantor_phone)
         row('National ID', app.guarantor_national_id)
+        row('Registration no.', app.guarantor_registration_number)
       }
 
       y += 4
-      heading('5. Status')
+      heading('Status')
       row('Status', STATUS_LABEL[app.status] ?? app.status)
       row('Submitted', app.submitted_at ? new Date(app.submitted_at).toLocaleString() : '—')
       row('Last updated', new Date(app.updated_at).toLocaleString())
@@ -389,7 +415,7 @@ export default function ApplicationView() {
       <header>
         <h1 className="text-2xl font-bold text-navy">Your Loan Application</h1>
         <p className="mt-1 text-sm text-slate-600">
-          {draft ? 'This is a draft. Nothing has been sent to OGESEOUS yet.' : 'Everything OGESEOUS currently holds about this application.'}
+          {draft ? 'This is a draft. Nothing has been sent to Ogeeseous Microfinance Co. Ltd yet.' : 'Everything Ogeeseous Microfinance Co. Ltd currently holds about this application.'}
         </p>
       </header>
 
@@ -421,7 +447,7 @@ export default function ApplicationView() {
 
       {actionRequired && (
         <div className="card border-amber-300 bg-amber-50">
-          <h2 className="font-semibold text-amber-900">OGESEOUS needs something from you</h2>
+          <h2 className="font-semibold text-amber-900">Ogeeseous Microfinance Co. Ltd needs something from you</h2>
           <p className="mt-1 text-sm text-amber-900">{app.action_required_note ?? app.review_notes}</p>
           <button className="btn-primary mt-3" disabled={resubmitting} onClick={() => void resubmit()}>
             {resubmitting ? 'Sending…' : 'I have provided what was asked'}
@@ -572,7 +598,7 @@ export default function ApplicationView() {
 
       <Card
         title={draft ? 'What you have entered so far' : 'Details you submitted'}
-        hint={draft ? 'Not sent to OGESEOUS. Edit any of it from the wizard.' : undefined}
+        hint={draft ? 'Not sent to Ogeeseous Microfinance Co. Ltd. Edit any of it from the wizard.' : undefined}
       >
         <dl>
           <Row label="Full name">{profile?.full_name ?? '—'}</Row>
@@ -580,21 +606,51 @@ export default function ApplicationView() {
           <Row label="Registration number">{profile?.registration_number ?? '—'}</Row>
           <Row label="Programme">{app.programme ?? '—'}</Row>
           <Row label="Year of study">{app.year_of_study ?? '—'}</Row>
+          <Row label="Education level">
+            {app.education_level
+              ? EDUCATION_LABELS[app.education_level] ?? app.education_level
+              : <span className="text-slate-400">Not given</span>}
+          </Row>
+          <Row label="NIDA number">
+            {app.nida_number ? (
+              <span className="font-mono">
+                {app.nida_number.replace(/(\d{8})(\d{5})(\d{5})(\d{2})/, '$1-$2-$3-$4')}
+              </span>
+            ) : (
+              <span className="text-slate-400">Not given</span>
+            )}
+          </Row>
           <Row label="Phone">{profile?.phone ?? '—'}</Row>
           <Row label="Address">{profile?.address ?? '—'}</Row>
           <Row label="Amount requested"><Money value={app.amount} /></Row>
           <Row label="Purpose">{purposeText(app.purpose, app.purpose_other)}</Row>
           <Row label="Repayment period">{app.repayment_period_months ? `${app.repayment_period_months} months` : '—'}</Row>
-          <Row label="Monthly income"><Money value={app.monthly_income} /></Row>
-          <Row label="Source of income">{app.income_source ?? '—'}</Row>
-          <Row label="Monthly expenses"><Money value={app.monthly_expenses} /></Row>
-          <Row label="Financial support">
-            {app.has_financial_support ? `${tzs(app.support_amount)} from ${app.support_source ?? '—'}` : 'None'}
-          </Row>
+          {/* Financial rows only when the application actually carries figures. Migration 037
+              stopped asking, so a new application has nothing to show here and four dashes would
+              read as data we failed to collect rather than as a question we no longer ask. */}
+          {(app.monthly_income !== null ||
+            app.monthly_expenses !== null ||
+            !!app.income_source ||
+            app.has_financial_support === true) && (
+            <>
+              <Row label="Monthly income"><Money value={app.monthly_income} /></Row>
+              <Row label="Source of income">{app.income_source ?? '—'}</Row>
+              <Row label="Monthly expenses"><Money value={app.monthly_expenses} /></Row>
+              <Row label="Financial support">
+                {app.has_financial_support ? `${tzs(app.support_amount)} from ${app.support_source ?? '—'}` : 'None'}
+              </Row>
+            </>
+          )}
           <Row label="Guarantor">
-            {app.guarantor_full_name
-              ? `${app.guarantor_full_name} (${app.guarantor_relationship}) · ${app.guarantor_phone} · ID ${app.guarantor_national_id}`
-              : 'None'}
+            {app.guarantor_full_name ? (
+              <>
+                {app.guarantor_full_name} ({app.guarantor_relationship}) · {app.guarantor_phone} · ID{' '}
+                {app.guarantor_national_id}
+                {app.guarantor_registration_number && <> · Reg {app.guarantor_registration_number}</>}
+              </>
+            ) : (
+              'None'
+            )}
           </Row>
         </dl>
       </Card>

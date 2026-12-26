@@ -11,6 +11,9 @@ import {
   APP_DOC_HINTS,
   APP_DOC_LABELS,
   APP_DOC_TYPES,
+  EDUCATION_LABELS,
+  EDUCATION_LEVELS,
+  NIDA_DIGITS,
   PROGRESS_ITEMS,
   PURPOSE_LABELS,
   STEP_LABELS,
@@ -42,6 +45,10 @@ type Profile = {
   form_four_index_number: string | null
   programme: string | null
   year_of_study: string | null
+  // Identity, asked on step 1 and written only by save_application_identity(). Read here so the
+  // fields come back pre-filled for a returning student rather than asking twice.
+  education_level: string | null
+  nida_number: string | null
   verification_status: string
 }
 
@@ -58,17 +65,15 @@ type Draft = {
   purpose: string | null
   purpose_other: string | null
   repayment_period_months: number | null
-  monthly_income: number | null
-  income_source: string | null
-  monthly_expenses: number | null
-  has_financial_support: boolean | null
-  support_amount: number | null
-  support_source: string | null
+  // Mirrors of the profile's identity, so a reviewer reading one application row sees everything.
+  education_level: string | null
+  nida_number: string | null
   guarantor_full_name: string | null
   guarantor_relationship: string | null
   guarantor_phone: string | null
   guarantor_national_id: string | null
   guarantor_address: string | null
+  guarantor_registration_number: string | null
 }
 
 type Policy = {
@@ -81,7 +86,6 @@ type Policy = {
   guarantor_required: boolean
   required_documents: string[]
   purposes: string[]
-  income_sources: string[]
 }
 
 type DocRow = { doc_type: string; storage_path: string; uploaded_at: string }
@@ -93,7 +97,7 @@ const STEP_LIST = WIZARD_STEPS.map((key) => ({ key, label: STEP_LABELS[key] }))
  * What the wizard assumes when loan_policy() cannot be read.
  *
  * These are the SAME values migration 014 installs as the database default, and they have to match.
- * If the fallback were the looser pair a student would be walked through all seven steps, told at
+ * If the fallback were the looser pair a student would be walked through all six steps, told at
  * every one of them that they were finished, and then refused at submit by the database for a
  * document the form had never asked for. A fallback that is stricter than the server would instead
  * ask for one document too many — annoying, and recoverable. Stricter is the right direction to fail.
@@ -141,14 +145,17 @@ function Field({
  * The loan application wizard.
  *
  * Everything is persisted to the server as it is entered, so BACK and SAVE & CONTINUE never lose
- * anything and a student who closes the browser on step 4 resumes on step 4 — not on step 1 with an
- * empty form. The wizard's steps and their completion rules live in lib/application.ts, which is
- * unit-tested; this file is the view and the network calls.
+ * anything and a student who closes the browser half-way through resumes on the step they reached
+ * — not on step 1 with an empty form. The wizard's steps and their completion rules live in
+ * lib/application.ts, which is unit-tested; this file is the view and the network calls.
  *
- * Two things it deliberately does NOT do:
- *   - it never marks the application as submitted before step 7's button is pressed;
+ * Three things it deliberately does NOT do:
+ *   - it never marks the application as submitted before step 6's button is pressed;
  *   - it never lets the student type a name, registration number or programme when the RUCU
  *     register already holds them. Those come back from the database and are shown read-only.
+ *   - it never asks what a student earns. Migration 037 retired that step; the columns are still
+ *     on the application and staff still see every historical figure, but no new applicant is
+ *     asked and nothing here writes to them any more.
  */
 export default function LoanWizard() {
   const { session } = useAuth()
@@ -211,17 +218,15 @@ export default function LoanWizard() {
    */
   const isRucu = needsRegisterLookup(declUni)
 
-  // Steps 3 and 4
+  // Step 1 — identity, saved through save_application_identity() once the record is confirmed.
+  const [edu, setEdu] = useState('')
+  const [nida, setNida] = useState('')
+
+  // Step 3
   const [amount, setAmount] = useState('')
   const [purpose, setPurpose] = useState('')
   const [purposeOther, setPurposeOther] = useState('')
   const [months, setMonths] = useState('')
-  const [income, setIncome] = useState('')
-  const [incomeSource, setIncomeSource] = useState('')
-  const [expenses, setExpenses] = useState('')
-  const [hasSupport, setHasSupport] = useState(false)
-  const [supportAmount, setSupportAmount] = useState('')
-  const [supportSource, setSupportSource] = useState('')
 
   // Step 2 — Contact
   const [phone, setPhone] = useState('')
@@ -230,12 +235,13 @@ export default function LoanWizard() {
   const [emRel, setEmRel] = useState('')
   const [emPhone, setEmPhone] = useState('')
 
-  // Step 5
+  // Step 4
   const [gName, setGName] = useState('')
   const [gRel, setGRel] = useState('')
   const [gPhone, setGPhone] = useState('')
   const [gId, setGId] = useState('')
   const [gAddress, setGAddress] = useState('')
+  const [gReg, setGReg] = useState('')
 
   const [docBusy, setDocBusy] = useState<Record<string, string>>({})
 
@@ -271,17 +277,12 @@ export default function LoanWizard() {
       setPurpose(d.purpose ?? '')
       setPurposeOther(d.purpose_other ?? '')
       setMonths(d.repayment_period_months ? String(d.repayment_period_months) : '')
-      setIncome(tidy(d.monthly_income))
-      setIncomeSource(d.income_source ?? '')
-      setExpenses(tidy(d.monthly_expenses))
-      setHasSupport(!!d.has_financial_support)
-      setSupportAmount(tidy(d.support_amount))
-      setSupportSource(d.support_source ?? '')
       setGName(d.guarantor_full_name ?? '')
       setGRel(d.guarantor_relationship ?? '')
       setGPhone(d.guarantor_phone ?? '')
       setGId(d.guarantor_national_id ?? '')
       setGAddress(d.guarantor_address ?? '')
+      setGReg(d.guarantor_registration_number ?? '')
     }
     setPhone(p.phone ?? '')
     setAddress(p.address ?? '')
@@ -292,6 +293,11 @@ export default function LoanWizard() {
     setDeclUni(p.university ?? '')
     setDeclReg(p.registration_number ?? '')
     setDeclIndex(p.form_four_index_number ?? '')
+    // The profile is authoritative for the two identity answers: save_application_identity()
+    // writes there first and mirrors onto the application afterwards, so reading the mirror would
+    // risk showing a student what an older save said rather than what is stored.
+    setEdu(p.education_level ?? '')
+    setNida(p.nida_number ?? '')
   }, [])
 
   const load = useCallback(async () => {
@@ -301,7 +307,7 @@ export default function LoanWizard() {
       const pRes = await supabase
         .from('student_profiles')
         .select(
-          'full_name,phone,address,emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,university,registration_number,form_four_index_number,programme,year_of_study,verification_status',
+          'full_name,phone,address,emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,university,registration_number,form_four_index_number,programme,year_of_study,education_level,nida_number,verification_status',
         )
         .eq('user_id', uid)
         .single()
@@ -334,34 +340,33 @@ export default function LoanWizard() {
       const pol = await rpcOne<Policy>('loan_policy').catch(() => null)
       setPolicy(pol)
 
-      // Keep prior financial and guarantor details as editable defaults for repeat applicants.
+      // Keep prior guarantor details as editable defaults for repeat applicants. Identity is
+      // deliberately NOT carried over: education and NIDA are re-entered on step 1 every time, so
+      // a repeat applicant cannot submit last year's answers without looking at them.
       // Never reuse an old application ID or its uploaded documents.
       const prior = !open && ['CLOSED', 'CLOSED_RECONCILED'].includes(latest?.status ?? '') ? latest : null
       applyForm(p, open ?? prior)
       if (prior) setDraft(null)
       // The fetched map is used directly rather than reading `docs` back out of state: setDocs has
       // not taken effect yet at this point in the same tick, and resuming on the wrong step because
-      // of that would send a student with three uploaded documents back to step 6.
+      // of that would send a student with three uploaded documents back to the documents step.
       const fetchedDocs = await fetchDocs(open?.id ?? null)
       setDocs(fetchedDocs)
 
       const facts: DraftFacts = {
         student_confirmed_at: open?.student_confirmed_at ?? null,
+        education_level: p.education_level ?? open?.education_level ?? null,
+        nida_number: p.nida_number ?? open?.nida_number ?? null,
         amount: open?.amount ?? null,
         purpose: open?.purpose ?? null,
         purpose_other: open?.purpose_other ?? null,
         repayment_period_months: open?.repayment_period_months ?? null,
-        monthly_income: open?.monthly_income ?? null,
-        income_source: open?.income_source ?? null,
-        monthly_expenses: open?.monthly_expenses ?? null,
-        has_financial_support: open?.has_financial_support ?? null,
-        support_amount: open?.support_amount ?? null,
-        support_source: open?.support_source ?? null,
         guarantor_full_name: open?.guarantor_full_name ?? null,
         guarantor_relationship: open?.guarantor_relationship ?? null,
         guarantor_phone: open?.guarantor_phone ?? null,
         guarantor_national_id: open?.guarantor_national_id ?? null,
         guarantor_address: open?.guarantor_address ?? null,
+        guarantor_registration_number: open?.guarantor_registration_number ?? null,
         phone: p.phone,
         address: p.address,
         emergency_contact_name: p.emergency_contact_name,
@@ -407,9 +412,32 @@ export default function LoanWizard() {
   const attached = useMemo(() => Object.entries(docs).filter(([, v]) => v).map(([k]) => k), [docs])
   const missing = useMemo(() => missingDocuments(requiredDocs, attached), [requiredDocs, attached])
 
+  /**
+   * Whether step 1 should show the confirmed record or the lookup form. `recheck` is set by the
+   * "Re-check my record" button and cleared by a successful lookup.
+   *
+   * Declared up here rather than beside the JSX because validate() reads it: on the confirmed
+   * branch step 1 carries the education level and the NIDA number, and those are only checkable
+   * once there is a record to save them against.
+   */
+  const confirmed = !!draft?.student_confirmed_at && !recheck
+
   const validate = useCallback(
     (which: WizardStep): Errors => {
       const e: Errors = {}
+      if (which === 'student') {
+        // Only enforced on the confirmed branch, where the two fields are on screen. On the
+        // lookup branch there is nothing to check yet and no way to save: the record has to be
+        // found or declared first, because save_application_identity() needs an application.
+        if (confirmed) {
+          if (!(EDUCATION_LEVELS as readonly string[]).includes(edu.trim().toUpperCase())) {
+            e.edu = 'Choose your highest level of education'
+          }
+          if (digits(nida).length !== NIDA_DIGITS) {
+            e.nida = `Enter your ${NIDA_DIGITS}-digit National Identification Number (NIDA)`
+          }
+        }
+      }
       if (which === 'loan') {
         const a = num(amount)
         if (a === null) e.amount = 'Enter the amount you need'
@@ -425,24 +453,13 @@ export default function LoanWizard() {
       if (which === 'contact') {
         if (digits(phone).length < 9) e.phone = 'Enter a phone number we can reach you on'
         if (address.trim().length < 3) e.address = 'Enter your current address'
-        const anyEmergency = emName.trim() || emRel.trim() || emPhone.trim()
-        if (anyEmergency) {
-          if (emName.trim().length < 3) e.emName = "Enter your emergency contact's full name, or clear the field"
-          if (emRel.trim().length < 2) e.emRel = 'State the relationship'
-          if (digits(emPhone).length < 9) e.emPhone = 'Enter a phone number for that contact'
-        }
-      }
-      if (which === 'financial') {
-        const inc = num(income)
-        const exp = num(expenses)
-        if (inc === null || inc < 0) e.income = 'Enter your monthly income (0 if you have none)'
-        if (incomeSource.trim().length < 2) e.incomeSource = 'Tell us where that income comes from'
-        if (exp === null || exp < 0) e.expenses = 'Enter your monthly expenses'
-        if (hasSupport) {
-          const s = num(supportAmount)
-          if (s === null || s <= 0) e.supportAmount = 'Enter how much support you receive'
-          if (supportSource.trim().length < 2) e.supportSource = 'Tell us who provides it'
-        }
+        // Required, not "fill it in if you feel like it". Migration 037 made the emergency contact
+        // a condition of submitting, so the form has to ask for it as a condition of continuing —
+        // a step marked complete that the server would refuse is the disagreement this check
+        // exists to prevent.
+        if (emName.trim().length < 3) e.emName = "Enter your emergency contact's full name"
+        if (emRel.trim().length < 2) e.emRel = 'State your relationship to them'
+        if (digits(emPhone).length < 9) e.emPhone = 'Enter a phone number for that contact'
       }
       if (which === 'guarantor' && guarantorRequired) {
         if (gName.trim().length < 3) e.gName = "Enter your guarantor's full name"
@@ -450,6 +467,7 @@ export default function LoanWizard() {
         if (digits(gPhone).length < 9) e.gPhone = 'Enter a number we can reach them on'
         if (gId.trim().length < 5) e.gId = "Enter the guarantor's National ID number"
         if (gAddress.trim().length < 5) e.gAddress = "Enter the guarantor's address"
+        if (gReg.trim().length < 3) e.gReg = "Enter your guarantor's registration number"
       }
       if (which === 'documents' && missing.length > 0) {
         e.docs = `Please upload: ${missing.map((m) => APP_DOC_LABELS[m]).join(', ')}`
@@ -457,9 +475,9 @@ export default function LoanWizard() {
       return e
     },
     [
+      confirmed, edu, nida,
       amount, purpose, purposeOther, months, policy, phone, address, emName, emRel, emPhone,
-      income, incomeSource, expenses, hasSupport, supportAmount, supportSource,
-      guarantorRequired, gName, gRel, gPhone, gId, gAddress, missing,
+      guarantorRequired, gName, gRel, gPhone, gId, gAddress, gReg, missing,
     ],
   )
 
@@ -527,7 +545,10 @@ export default function LoanWizard() {
       }
       setNote(`Student found: ${rows[0].full_name}. These details come from the RUCU register and cannot be edited here.`)
       await load()
-      go(nextStep('student') ?? 'review')
+      // Stay on step 1. The record is confirmed now, but the education level and NIDA number are
+      // not, and identityStepDone() would refuse to call step 1 finished without them. Moving on
+      // to step 2 here would put the student one save away from a form they cannot complete.
+      go('student')
       return
     }
 
@@ -547,44 +568,66 @@ export default function LoanWizard() {
     })
     setBusy(null)
     if (error) return setErr({ form: describeError(error) })
-    setNote('Details recorded. OGESEOUS staff will confirm them together with your documents when they review your application.')
+    setNote('Details recorded. Ogeeseous Microfinance Co. Ltd staff will confirm them together with your documents when they review your application.')
     await load()
-    go(nextStep('student') ?? 'review')
+    // Same reason as the register branch: the record is confirmed, the identity answers are not,
+    // so the student stays here and completes them.
+    go('student')
   }
 
   /**
-   * Step 3 and step 4 save through two separate database functions, not one.
+   * Step 1's save — the education level and the NIDA number.
    *
-   * That mirrors what the wizard actually asks for. Step 3 has never seen the income fields, and a
-   * combined function would either refuse to save the amount because income is empty — telling the
-   * student to fill in a step they have not reached — or silently ignore the missing arguments,
-   * which makes it impossible to clear a field you previously filled in. Each function validates
-   * only the group it writes, so pressing BACK to correct an amount never costs you your finances.
+   * It runs AFTER confirmation rather than with it, and that order is forced by the server:
+   * save_application_identity() mirrors onto an application, and there is no application until
+   * verify_student_from_register() or declare_application_student() has created one. Splitting the
+   * two calls also means the confirmation is never rolled back by a mistyped ID number — the
+   * student fixes the number and presses save again, with the record still confirmed.
+   */
+  const saveIdentity = async () => {
+    const e = validate('student')
+    setErr(e)
+    if (hasErrors(e)) return
+    if (!draft) return setErr({ form: 'Confirm your student details first.' })
+
+    setBusy('identity')
+    const { error } = await supabase.rpc('save_application_identity', {
+      p_education_level: edu.trim().toUpperCase(),
+      p_nida_number: digits(nida),
+    })
+    setBusy(null)
+    if (error) return setErr({ form: describeError(error) })
+
+    setDirty(false)
+    setNote('Saved.')
+    await load()
+    go(nextStep('student') ?? 'contact')
+  }
+
+  /**
+   * Step 3 saves the loan details.
+   *
+   * There used to be a second function here, save_application_financial(), called by a step that
+   * no longer exists. It has been removed from the wizard rather than left to run with empty
+   * arguments: writing blanks over figures a student entered two upgrades ago would destroy data
+   * for no benefit, and a save that silently ignores its arguments is how a form ends up lying
+   * about what it stored. The function itself is untouched in the database, so an old tab can
+   * still finish what it was doing.
    */
   const saveStep = async () => {
-    const which: WizardStep = step === 'loan' ? 'loan' : 'financial'
+    const which: WizardStep = 'loan'
     const e = validate(which)
     setErr(e)
     if (hasErrors(e)) return
     if (!draft) return setErr({ form: 'Confirm your student details first.' })
 
     setBusy(which)
-    const { error } =
-      which === 'loan'
-        ? await supabase.rpc('save_application_loan', {
-            p_amount: num(amount),
-            p_purpose: purpose || null,
-            p_purpose_other: purpose === 'OTHER' ? purposeOther.trim() : null,
-            p_repayment_months: months ? Number(months) : null,
-          })
-        : await supabase.rpc('save_application_financial', {
-            p_monthly_income: num(income),
-            p_income_source: incomeSource.trim(),
-            p_monthly_expenses: num(expenses),
-            p_has_support: hasSupport,
-            p_support_amount: hasSupport ? num(supportAmount) : null,
-            p_support_source: hasSupport ? supportSource.trim() : null,
-          })
+    const { error } = await supabase.rpc('save_application_loan', {
+      p_amount: num(amount),
+      p_purpose: purpose || null,
+      p_purpose_other: purpose === 'OTHER' ? purposeOther.trim() : null,
+      p_repayment_months: months ? Number(months) : null,
+    })
     setBusy(null)
     if (error) return setErr({ form: describeError(error) })
 
@@ -630,6 +673,7 @@ export default function LoanWizard() {
       p_phone: gPhone.trim(),
       p_national_id: gId.trim(),
       p_address: gAddress.trim(),
+      p_registration_number: gReg.trim(),
     })
     setBusy(null)
     if (error) return setErr({ form: describeError(error) })
@@ -690,9 +734,9 @@ export default function LoanWizard() {
     if (!declared) return setErr({ form: 'You must confirm the information is true and correct before submitting.' })
 
     const all: Errors = {
+      ...validate('student'),
       ...validate('loan'),
       ...validate('contact'),
-      ...validate('financial'),
       ...validate('guarantor'),
       ...validate('documents'),
     }
@@ -704,9 +748,9 @@ export default function LoanWizard() {
     if (!draft) return setErr({ form: 'Your application could not be found. Please reload and try again.' })
 
     // Re-save the current values first. Without this a student who edited a figure on step 3 and
-    // jumped straight to step 7 by clicking a completed step would submit the older numbers. Both
-    // saves are attempted; a failure in one is reported, because submitting figures the student has
-    // just corrected on screen but which the server never received would be worse than stopping.
+    // jumped straight to step 6 by clicking a completed step would submit the older numbers. The
+    // save is attempted and its failure reported, because submitting figures the student has just
+    // corrected on screen but which the server never received would be worse than stopping.
     const loanSave = await supabase.rpc('save_application_loan', {
       p_amount: num(amount),
       p_purpose: purpose || null,
@@ -714,16 +758,6 @@ export default function LoanWizard() {
       p_repayment_months: months ? Number(months) : null,
     })
     if (loanSave.error) return setErr({ form: describeError(loanSave.error) })
-
-    const finSave = await supabase.rpc('save_application_financial', {
-      p_monthly_income: num(income),
-      p_income_source: incomeSource.trim(),
-      p_monthly_expenses: num(expenses),
-      p_has_support: hasSupport,
-      p_support_amount: hasSupport ? num(supportAmount) : null,
-      p_support_source: hasSupport ? supportSource.trim() : null,
-    })
-    if (finSave.error) return setErr({ form: describeError(finSave.error) })
 
     setBusy('submit')
     const { data, error } = await supabase.rpc('submit_loan_application', {
@@ -766,11 +800,6 @@ export default function LoanWizard() {
     )
   }
 
-  /**
- * Whether step 1 should show the confirmed record or the lookup form. `recheck` is set by the
- * "Re-check my record" button and cleared by a successful lookup.
- */
-const confirmed = !!draft?.student_confirmed_at && !recheck
   const amountNum = num(amount)
   const monthsNum = Number(months)
   const monthly = amountNum && monthsNum > 0 ? amountNum / monthsNum : 0
@@ -794,7 +823,7 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
         <div className="card border-green-300 bg-green-50">
           <h1 className="text-2xl font-bold text-navy">Application submitted</h1>
           <p className="mt-2 text-sm text-green-900">
-            Your application has been received by OGESEOUS Microfinance and is now under review. A
+            Your application has been received by Ogeeseous Microfinance Co. Ltd and is now under review. A
             member of staff will look at it and contact you if anything further is needed.
           </p>
           <p className="mt-5 text-xs uppercase tracking-wide text-green-800">Your application number</p>
@@ -840,7 +869,7 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
       <header>
         <h1 className="text-2xl font-bold text-navy">Loan Application</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Seven steps. Everything you enter is saved as you go, and OGESEOUS cannot see any of it
+          Six steps. Everything you enter is saved as you go, and Ogeeseous Microfinance Co. Ltd cannot see any of it
           until you submit on the last step.
         </p>
       </header>
@@ -878,7 +907,7 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
       {step === 'student' && (
         <Card
           title="Step 1 — Student"
-          hint="Find your record so the application carries the details OGESEOUS already holds."
+          hint="Find your record so the application carries the details Ogeeseous Microfinance Co. Ltd already holds."
         >
           {confirmed ? (
             <>
@@ -919,9 +948,47 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
                   : 'your own declaration, to be confirmed by staff during review'}
                 . Register identity details are read-only. You may submit your Form Four index above for staff review.
               </p>
+
+              {/* Identity. Two fields, both required before the application can be submitted:
+                  they are the answers a loan officer reads before anything else, and
+                  validate_application_submission() checks them in the database rather than
+                  trusting that this form asked. They are saved separately from the confirmation
+                  above so a mistyped ID number never rolls the confirmation back. */}
+              <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
+                <Field label="Highest level of education" error={err.edu}>
+                  <select
+                    className="input mt-1"
+                    value={edu}
+                    onChange={(e) => { setEdu(e.target.value); setDirty(true); setErr({}) }}
+                  >
+                    <option value="">Select your highest level of education</option>
+                    {EDUCATION_LEVELS.map((l) => (
+                      <option key={l} value={l}>
+                        {EDUCATION_LABELS[l] ?? l}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field
+                  label="National Identification Number (NIDA)"
+                  error={err.nida}
+                  hint="20 digits, as printed on your card. Hyphens and spaces are fine — they are removed before saving."
+                >
+                  <input
+                    className="input mt-1"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={nida}
+                    placeholder="19981234-56789-01234-56"
+                    onChange={(e) => { setNida(e.target.value); setDirty(true); setErr({}) }}
+                  />
+                </Field>
+              </div>
+
               <div className="mt-4 flex gap-2">
-                <button className="btn-primary" onClick={() => go(nextStep('student') ?? 'contact')}>
-                  Continue
+                <button className="btn-primary" disabled={busy !== null} onClick={() => void saveIdentity()}>
+                  {busy === 'identity' ? 'Saving…' : 'Save and continue'}
                 </button>
                 <button
                   className="btn-outline"
@@ -977,13 +1044,13 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
                   </button>
                   <p className="text-xs text-slate-500">
                     If nothing is found, nothing is created and no application is started. Contact
-                    the OGESEOUS office if your record should be there and is not.
+                    the Ogeeseous Microfinance Co. Ltd office if your record should be there and is not.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <p className="text-sm text-slate-600">
-                    Mkwawa University College and Iringa University have no register with OGESEOUS, so
+                    Mkwawa University College and Iringa University have no register with Ogeeseous Microfinance Co. Ltd, so
                     you enter your own details here. Staff confirm them, together with your documents,
                     while reviewing your application. Nothing you type on this page is treated as
                     verified.
@@ -1111,8 +1178,8 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
             <fieldset className="space-y-3 border-t border-slate-100 pt-3">
               <legend className="text-sm font-medium">Emergency contact</legend>
               <p className="-mt-2 text-xs text-slate-500">
-                Optional, but worth filling in. If we cannot reach you and there is a problem with a
-                repayment, this is who we call.
+                Required. If we cannot reach you and there is a problem with a repayment, this is who
+                we call instead — so it must be someone other than you, who will actually answer.
               </p>
               <Field label="Full name" error={err.emName}>
                 <input className="input mt-1" value={emName} onChange={(e) => { setEmName(e.target.value); setDirty(true) }} />
@@ -1137,83 +1204,12 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
       )}
 
       {/* ---------------------------------------------------------------- step 4 */}
-      {step === 'financial' && (
-        <Card title="Step 4 — Financial">
-          <div className="space-y-3">
-            <Field label="Monthly income (TZS)" error={err.income} hint="Enter 0 if you have no income at the moment.">
-              <input className="input mt-1" inputMode="numeric" value={income} onChange={(e) => { setIncome(e.target.value.replace(/[^\d]/g, '')); setDirty(true) }} />
-            </Field>
-
-            <Field label="Source of income" error={err.incomeSource}>
-              <input
-                className="input mt-1"
-                list="income-sources"
-                value={incomeSource}
-                onChange={(e) => { setIncomeSource(e.target.value); setDirty(true) }}
-              />
-              <datalist id="income-sources">
-                {(policy?.income_sources ?? []).map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
-            </Field>
-
-            <Field label="Monthly expenses (TZS)" error={err.expenses}>
-              <input className="input mt-1" inputMode="numeric" value={expenses} onChange={(e) => { setExpenses(e.target.value.replace(/[^\d]/g, '')); setDirty(true) }} />
-            </Field>
-
-            {(() => {
-              const inc = num(income)
-              const exp = num(expenses)
-              if (inc === null || exp === null || inc <= 0 || exp <= inc) return null
-              return (
-                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                  Your expenses are more than your income. That is not a reason to be refused — it is
-                  something a loan officer will want to discuss with you, and it is worth explaining
-                  somewhere in the conversation.
-                </p>
-              )
-            })()}
-
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={hasSupport}
-                onChange={(e) => { setHasSupport(e.target.checked); setDirty(true) }}
-              />
-              <span>I receive financial support from someone (a relative, a bursary, an employer)</span>
-            </label>
-
-            {hasSupport && (
-              <>
-                <Field label="Amount of support (TZS, monthly)" error={err.supportAmount}>
-                  <input className="input mt-1" inputMode="numeric" value={supportAmount} onChange={(e) => { setSupportAmount(e.target.value.replace(/[^\d]/g, '')); setDirty(true) }} />
-                </Field>
-                <Field label="Who provides it" error={err.supportSource}>
-                  <input className="input mt-1" value={supportSource} onChange={(e) => { setSupportSource(e.target.value); setDirty(true) }} />
-                </Field>
-              </>
-            )}
-
-            <StepNav
-              back={() => go(prevStep('financial') ?? 'student')}
-              saveLabel="Save and continue"
-              onSave={() => void saveStep()}
-              busy={busy === 'financial'}
-              saving={busy !== null}
-            />
-          </div>
-        </Card>
-      )}
-
-      {/* ---------------------------------------------------------------- step 5 */}
       {step === 'guarantor' && (
-        <Card title="Step 5 — Guarantor">
+        <Card title="Step 4 — Guarantor">
           <div className="space-y-3">
             {!guarantorRequired && (
               <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-                OGESEOUS is not currently asking for a guarantor. You can still fill one in, and it
+                Ogeeseous Microfinance Co. Ltd is not currently asking for a guarantor. You can still fill one in, and it
                 will speed things up if the rule is reinstated.
               </p>
             )}
@@ -1232,6 +1228,23 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
             <Field label="Guarantor address" error={err.gAddress}>
               <input className="input mt-1" value={gAddress} onChange={(e) => { setGAddress(e.target.value); setDirty(true) }} />
             </Field>
+            <Field
+              label="Guarantor registration number"
+              error={err.gReg}
+              hint={
+                guarantorRequired
+                  ? "The number their university gave them. Required together with the rest of the guarantor's details."
+                  : 'Optional while a guarantor is not being asked for.'
+              }
+            >
+              <input
+                className="input mt-1"
+                value={gReg}
+                autoComplete="off"
+                placeholder="HD/2021/00123"
+                onChange={(e) => { setGReg(e.target.value); setDirty(true) }}
+              />
+            </Field>
 
             <StepNav
               back={() => go(prevStep('guarantor') ?? 'student')}
@@ -1244,10 +1257,10 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
         </Card>
       )}
 
-      {/* ---------------------------------------------------------------- step 6 */}
+      {/* ---------------------------------------------------------------- step 5 */}
       {step === 'documents' && (
         <Card
-          title="Step 6 — Documents"
+          title="Step 5 — Documents"
           hint="Clear photographs or a PDF, 5MB or smaller each. Only staff reviewing your application can open them."
         >
           <div className="space-y-4">
@@ -1326,10 +1339,10 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
         </Card>
       )}
 
-      {/* ---------------------------------------------------------------- step 7 */}
+      {/* ---------------------------------------------------------------- step 6 */}
       {step === 'review' && (
         <>
-          <Card title="Step 7 — Review" hint="Read this as though someone else will read it. Then confirm.">
+          <Card title="Step 6 — Review" hint="Read this as though someone else will read it. Then confirm.">
             <dl>
               <Row label="Student">
                 {profile?.full_name} · {universityName(profile?.university)}
@@ -1341,10 +1354,20 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
               <Row label="Year of study">
                 {draft?.year_of_study ?? profile?.year_of_study ?? <span className="text-slate-400">Not in the register</span>}
               </Row>
+              <Row label="Education level">
+                {edu ? (EDUCATION_LABELS[edu.trim().toUpperCase()] ?? edu) : <span className="text-red-600">Not entered — return to Student</span>}
+              </Row>
+              <Row label="NIDA number">
+                {digits(nida) ? (
+                  <span className="font-mono">{digits(nida).replace(/(\d{8})(\d{5})(\d{5})(\d{2})/, '$1-$2-$3-$4')}</span>
+                ) : (
+                  <span className="text-red-600">Not entered — return to Student</span>
+                )}
+              </Row>
               <Row label="Phone">{phone || '—'}</Row>
               <Row label="Address">{address || '—'}</Row>
               <Row label="Emergency contact">
-                {emName ? `${emName} (${emRel}) ${emPhone}` : <span className="text-slate-400">Not given</span>}
+                {emName ? `${emName} (${emRel}) ${emPhone}` : <span className="text-red-600">Not given — return to Contact</span>}
               </Row>
               <Row label="Amount requested">
                 {amountNum === null || amountNum <= 0 ? (
@@ -1355,14 +1378,20 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
               </Row>
               <Row label="Purpose">{purposeText(purpose, purposeOther)}</Row>
               <Row label="Repayment period">{months ? `${months} months` : '—'}</Row>
-              <Row label="Monthly income">{tzs(num(income) ?? 0)}</Row>
-              <Row label="Income source">{incomeSource || '—'}</Row>
-              <Row label="Monthly expenses">{tzs(num(expenses) ?? 0)}</Row>
-              <Row label="Financial support">
-                {hasSupport ? `${tzs(num(supportAmount) ?? 0)} from ${supportSource || '—'}` : 'None'}
-              </Row>
               <Row label="Guarantor">
-                {gName ? `${gName} (${gRel}) · ${gPhone} · ID ${gId} · ${gAddress}` : <span className="text-slate-400">None</span>}
+                {gName ? (
+                  <>
+                    {gName} ({gRel}) · {gPhone} · ID {gId} · {gAddress}
+                    {gReg && (
+                      <>
+                        {' '}
+                        · Reg {gReg}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-slate-400">None</span>
+                )}
               </Row>
               <Row label="Documents">
                 {attached.length === 0
@@ -1386,7 +1415,7 @@ const confirmed = !!draft?.student_confirmed_at && !recheck
             </label>
 
             <p className="mt-3 text-xs text-slate-500">
-              Submitting also means you accept OGESEOUS Microfinance's{' '}
+              Submitting also means you accept Ogeeseous Microfinance Co. Ltd's{' '}
               <Link className="text-brand underline" to="/terms" target="_blank" rel="noreferrer">
                 Terms &amp; Conditions
               </Link>

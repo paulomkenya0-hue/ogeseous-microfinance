@@ -170,7 +170,7 @@ export function Login() {
       // like a broken page.
       return setMsg(
         'Student accounts are identified by phone number, so there is no email address to send a ' +
-          'reset link to. If you have forgotten your PIN, contact the OGESEOUS office and they will ' +
+          'reset link to. If you have forgotten your PIN, contact the Ogeeseous Microfinance Co. Ltd office and they will ' +
           'reset it for you.',
       )
     }
@@ -234,7 +234,7 @@ export function Login() {
       </div>
 
       <p className="mt-4 border-t pt-3 text-xs text-slate-500">
-        Students and OGESEOUS staff sign in here with the same form and go to different places. A
+        Students and Ogeeseous Microfinance Co. Ltd staff sign in here with the same form and go to different places. A
         student signs in with their phone number; staff sign in with their email address. A staff
         member lands on the admin console; a student lands on their dashboard. If a signed-in person
         lands in the wrong one, they are simply sent to the other.
@@ -260,7 +260,7 @@ export function Login() {
  *     afterwards names the exact setting and path rather than leaving the student stuck on a page
  *     that says their account exists but will not let them in.
  *
- * The confirmation step was never worth much here in the first place: OGESEOUS checks who a student
+ * The confirmation step was never worth much here in the first place: Ogeeseous Microfinance Co. Ltd checks who a student
  * is against the RUCU register inside the application wizard, so a confirmed inbox proves nothing
  * the register has not already proved.
  *

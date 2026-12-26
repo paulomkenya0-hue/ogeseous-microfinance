@@ -15,11 +15,12 @@ import {
   dateTime,
 } from '../components/ui'
 import { ROLE_LABELS, universityName, type Role } from '../config/site'
-import { openDocument, openPaymentProof, uploadPaymentProof } from '../lib/storage'
+import { openDocument, openPaymentProof, openCollateralPhoto, uploadCollateralPhoto, uploadPaymentProof, discardCollateralPhoto } from '../lib/storage'
 import {
   ACCOUNTANT_DISBURSE_STATUSES,
   ACCOUNTANT_TERMS_STATUSES,
   APP_DOC_LABELS,
+  EDUCATION_LABELS,
   LOAN_OFFICER_ACTION_STATUSES,
   MANAGER_ACTION_STATUSES,
   STATUS_EXPLAIN,
@@ -46,11 +47,16 @@ type Application = {
   has_financial_support: boolean | null
   support_amount: number | null
   support_source: string | null
+  // Identity, added by migration 037. NULL on every application submitted before it, which is
+  // why nothing here is NOT NULL and nothing here is rendered as an error.
+  education_level: string | null
+  nida_number: string | null
   guarantor_full_name: string | null
   guarantor_relationship: string | null
   guarantor_phone: string | null
   guarantor_national_id: string | null
   guarantor_address: string | null
+  guarantor_registration_number: string | null
   student_confirmed_at: string | null
   verification_method: string | null
   programme: string | null
@@ -80,6 +86,18 @@ type Applicant = {
   account_status: string
 }
 type DocRow = { doc_type: string; storage_path: string; uploaded_at: string }
+type CollateralRow = {
+  id: string
+  application_id: string
+  collateral_type: string
+  description: string
+  estimated_value: number
+  photo_path: string | null
+  status: 'RECORDED' | 'ACCEPTED' | 'RELEASED'
+  recorded_by: string | null
+  released_at: string | null
+  created_at: string
+}
 type HistoryRow = {
   from_status: string | null
   to_status: string
@@ -171,6 +189,8 @@ export default function AdminApplicationDetail() {
   const [workflow, setWorkflow] = useState<WorkflowRow[]>([])
   const [terms, setTerms] = useState<Terms[]>([])
   const [disbursements, setDisbursements] = useState<Disbursement[]>([])
+  const [collateral, setCollateral] = useState<CollateralRow[]>([])
+  const [collateralBusy, setCollateralBusy] = useState(false)
   const [loan, setLoan] = useState<Loan | null>(null)
   const [policy, setPolicy] = useState<Policy | null>(null)
   const [loading, setLoading] = useState(true)
@@ -194,7 +214,7 @@ export default function AdminApplicationDetail() {
         return
       }
 
-      const [p, d, h, w, t, disb, loanRes, pol] = await Promise.all([
+      const [p, d, h, w, t, disb, loanRes, pol, collateralRes] = await Promise.all([
         // application_student_detail() is the purpose-built reader for staff: student_profiles is
         // readable by the student or an admin only, so a loan officer cannot select it directly.
         rpc<Applicant>('application_student_detail', { p_application_id: id }),
@@ -213,12 +233,18 @@ export default function AdminApplicationDetail() {
           .eq('application_id', id)
           .maybeSingle(),
         rpcOne<Policy>('loan_policy').catch(() => null),
+        supabase
+          .from('collateral')
+          .select('id,application_id,collateral_type,description,estimated_value,photo_path,status,recorded_by,released_at,created_at')
+          .eq('application_id', id)
+          .order('created_at'),
       ])
 
       setProfile(p[0] ?? null)
       if (d.error) throw new Error(d.error.message)
       if (disb.error) throw new Error(disb.error.message)
       if (loanRes.error) throw new Error(loanRes.error.message)
+      if (collateralRes.error) throw new Error(collateralRes.error.message)
 
       setDocs((d.data ?? []) as DocRow[])
       setHistory(h)
@@ -227,6 +253,7 @@ export default function AdminApplicationDetail() {
       setDisbursements((disb.data ?? []) as Disbursement[])
       setLoan((loanRes.data as Loan | null) ?? null)
       setPolicy(pol)
+      setCollateral((collateralRes.data ?? []) as CollateralRow[])
     } catch (e) {
       setError(describeError(e))
     } finally {
@@ -747,6 +774,20 @@ export default function AdminApplicationDetail() {
           <Row label="Form Four index number">{profile?.form_four_index_number ?? '—'}</Row>
           <Row label="Programme">{app.programme ?? profile?.programme ?? '—'}</Row>
           <Row label="Year of study">{app.year_of_study ?? profile?.year_of_study ?? '—'}</Row>
+          <Row label="Education level">
+            {app.education_level
+              ? EDUCATION_LABELS[app.education_level] ?? app.education_level
+              : '—'}
+          </Row>
+          <Row label="NIDA number">
+            {app.nida_number ? (
+              <span className="font-mono">
+                {app.nida_number.replace(/(\d{8})(\d{5})(\d{5})(\d{2})/, '$1-$2-$3-$4')}
+              </span>
+            ) : (
+              '—'
+            )}
+          </Row>
           <Row label="Identity confirmed">
             {app.student_confirmed_at
               ? `${dateTime(app.student_confirmed_at)} — ${
@@ -780,23 +821,33 @@ export default function AdminApplicationDetail() {
       </Card>
 
       <Card title="Financial information">
-        <dl>
-          <Row label="Monthly income"><Money value={app.monthly_income} /></Row>
-          <Row label="Source of income">{app.income_source ?? '—'}</Row>
-          <Row label="Monthly expenses"><Money value={app.monthly_expenses} /></Row>
-          <Row label="Surplus after expenses">
-            {app.monthly_income !== null && app.monthly_expenses !== null ? (
-              <Money value={app.monthly_income - app.monthly_expenses} />
-            ) : (
-              '—'
-            )}
-          </Row>
-          <Row label="Financial support">
-            {app.has_financial_support
-              ? `${money(app.support_amount)} from ${app.support_source ?? '—'}`
-              : 'None'}
-          </Row>
-        </dl>
+        {app.monthly_income === null &&
+        app.monthly_expenses === null &&
+        !app.income_source &&
+        app.has_financial_support === null ? (
+          <p className="text-sm text-slate-500">
+            Nothing recorded. This application was made after Ogeeseous Microfinance Co. Ltd stopped
+            asking what a student earns, so no figures were collected and none are required.
+          </p>
+        ) : (
+          <dl>
+            <Row label="Monthly income"><Money value={app.monthly_income} /></Row>
+            <Row label="Source of income">{app.income_source ?? '—'}</Row>
+            <Row label="Monthly expenses"><Money value={app.monthly_expenses} /></Row>
+            <Row label="Surplus after expenses">
+              {app.monthly_income !== null && app.monthly_expenses !== null ? (
+                <Money value={app.monthly_income - app.monthly_expenses} />
+              ) : (
+                '—'
+              )}
+            </Row>
+            <Row label="Financial support">
+              {app.has_financial_support
+                ? `${money(app.support_amount)} from ${app.support_source ?? '—'}`
+                : 'None'}
+            </Row>
+          </dl>
+        )}
         {app.monthly_income !== null &&
           app.monthly_expenses !== null &&
           app.monthly_expenses > app.monthly_income && (
@@ -814,6 +865,7 @@ export default function AdminApplicationDetail() {
             <Row label="Relationship">{app.guarantor_relationship ?? '—'}</Row>
             <Row label="Phone">{app.guarantor_phone ?? '—'}</Row>
             <Row label="National ID">{app.guarantor_national_id ?? '—'}</Row>
+            <Row label="Registration number">{app.guarantor_registration_number ?? '—'}</Row>
             <Row label="Address">{app.guarantor_address ?? '—'}</Row>
           </dl>
         ) : (
@@ -842,6 +894,173 @@ export default function AdminApplicationDetail() {
               </li>
             ))}
           </ul>
+        )}
+      </Card>
+
+      <Card title="Collateral" hint="Recorded by a manager or super admin. Students see this read-only.">
+        {collateral.length === 0 ? (
+          <p className="text-sm text-slate-600">No collateral has been recorded for this application.</p>
+        ) : (
+          <div className="space-y-3">
+            {collateral.map((c) => (
+              <div key={c.id} className="rounded-lg border border-slate-200 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-navy">{c.collateral_type.replace(/_/g, ' ')}</p>
+                    <p className="mt-1 text-sm text-slate-600">{c.description}</p>
+                    <p className="mt-1 text-sm">
+                      Estimated value <b><Money value={c.estimated_value} /></b>
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Status: {c.status}{c.released_at ? ` · Released ${dateTime(c.released_at)}` : ''}
+                    </p>
+                  </div>
+                  {c.photo_path && (
+                    <button
+                      className="btn-outline px-2 py-1 text-xs"
+                      disabled={docBusy === c.photo_path}
+                      onClick={async () => {
+                        setDocBusy(c.photo_path ?? '')
+                        try {
+                          await openCollateralPhoto(c.photo_path!)
+                        } catch (e) {
+                          setError(describeError(e))
+                        } finally {
+                          setDocBusy('')
+                        }
+                      }}
+                    >
+                      View photo
+                    </button>
+                  )}
+                </div>
+
+                {canManager && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(['RECORDED', 'ACCEPTED', 'RELEASED'] as const).map((next) => (
+                      <button
+                        key={next}
+                        className="btn-outline px-2 py-1 text-xs"
+                        disabled={collateralBusy || c.status === next}
+                        onClick={async () => {
+                          if (!confirmAction(`Mark this collateral as ${next}?`)) return
+                          setCollateralBusy(true)
+                          setError('')
+                          const { error: e } = await supabase.rpc('set_application_collateral_status', {
+                            p_id: c.id,
+                            p_status: next,
+                          })
+                          setCollateralBusy(false)
+                          if (e) setError(describeError(e))
+                          else {
+                            setNotice(`Collateral marked ${next}.`)
+                            void load()
+                          }
+                        }}
+                      >
+                        {next.charAt(0) + next.slice(1).toLowerCase()}
+                      </button>
+                    ))}
+                    <button
+                      className="btn-outline px-2 py-1 text-xs text-red-700"
+                      disabled={collateralBusy}
+                      onClick={async () => {
+                        if (!confirmAction('Delete this collateral record? Its photograph will be removed if possible.')) return
+                        setCollateralBusy(true)
+                        setError('')
+                        const { error: e } = await supabase.rpc('delete_application_collateral', { p_id: c.id })
+                        setCollateralBusy(false)
+                        if (e) setError(describeError(e))
+                        else {
+                          if (c.photo_path) await discardCollateralPhoto(c.photo_path)
+                          setNotice('Collateral record deleted.')
+                          void load()
+                        }
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {canManager && app && (
+          <form
+            className="mt-4 grid gap-3 border-t pt-4 md:grid-cols-2"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!session) return
+
+              const form = e.currentTarget
+              const typeSelect = form.elements.namedItem('collateral_type') as HTMLSelectElement
+              const description = (form.elements.namedItem('collateral_description') as HTMLTextAreaElement).value.trim()
+              const valueText = (form.elements.namedItem('collateral_value') as HTMLInputElement).value
+              const fileInput = form.elements.namedItem('collateral_photo') as HTMLInputElement
+              const file = fileInput.files?.[0]
+
+              if (description.length < 3) {
+                setError('Describe the collateral in at least 3 characters.')
+                return
+              }
+              const estimated = Number(valueText)
+              if (!Number.isFinite(estimated) || estimated <= 0) {
+                setError('Estimated value must be greater than 0.')
+                return
+              }
+
+              setCollateralBusy(true)
+              setError('')
+              let photoPath: string | null = null
+              try {
+                if (file) photoPath = await uploadCollateralPhoto(app.id, file)
+                const { error: e2 } = await supabase.rpc('save_application_collateral', {
+                  p_application_id: app.id,
+                  p_collateral_type: typeSelect.value,
+                  p_description: description,
+                  p_estimated_value: estimated,
+                  p_photo_path: photoPath,
+                })
+                if (e2) throw new Error(e2.message)
+                form.reset()
+                setNotice('Collateral recorded.')
+                await load()
+              } catch (err) {
+                if (photoPath) await discardCollateralPhoto(photoPath)
+                setError(describeError(err))
+              } finally {
+                setCollateralBusy(false)
+              }
+            }}
+          >
+            <label className="block text-sm font-medium">
+              Type
+              <select name="collateral_type" className="input mt-1">
+                {['VEHICLE','ELECTRONICS','LAND','BUILDING','MACHINERY','INVENTORY','BANK_BALANCE','OTHER'].map((v) => (
+                  <option key={v} value={v}>{v.replace(/_/g, ' ')}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-medium">
+              Estimated value (TZS)
+              <input name="collateral_value" type="number" min="1" step="0.01" className="input mt-1" />
+            </label>
+            <label className="block text-sm font-medium md:col-span-2">
+              Description
+              <textarea name="collateral_description" rows={3} className="input mt-1" />
+            </label>
+            <label className="block text-sm font-medium md:col-span-2">
+              Photograph (optional)
+              <input name="collateral_photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" className="input mt-1" />
+            </label>
+            <div className="md:col-span-2">
+              <button className="btn-blue" disabled={collateralBusy}>
+                {collateralBusy ? 'Saving…' : 'Record collateral'}
+              </button>
+            </div>
+          </form>
         )}
       </Card>
 

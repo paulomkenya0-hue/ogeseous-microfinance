@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { site } from '../config/site'
 import { useAuth } from '../auth/AuthContext'
+import { usePublicContact } from '../lib/publicSettings'
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -43,6 +44,9 @@ export default function Layout() {
   const [open, setOpen] = useState(false)
   const { session, role, signOut } = useAuth()
   const nav = useNavigate()
+  // Read from app_settings so the footer can be corrected at /admin/settings instead of with a
+  // redeploy. Falls back to the build-time copy while the read is in flight or unavailable.
+  const contact = usePublicContact()
 
   /**
    * The old expression was `role === 'STUDENT' ? '/student/dashboard' : '/admin'`, which sent
@@ -159,8 +163,8 @@ export default function Layout() {
           <div>
             <Logo light />
             <p className="mt-2 text-sm">{site.tagline}</p>
-            {site.contact.email && <p className="mt-1 text-sm">{site.contact.email}</p>}
-            {site.contact.phone && <p className="text-sm">{site.contact.phone}</p>}
+            {contact.email && <p className="mt-1 text-sm">{contact.email}</p>}
+            {contact.phone && <p className="text-sm">{contact.phone}</p>}
           </div>
           <ul className="grid grid-cols-2 gap-2 text-sm">
             {footerLinks.map(([to, l]) => (

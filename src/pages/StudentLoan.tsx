@@ -150,7 +150,7 @@ export default function StudentLoan() {
           <p className="mt-1 text-sm text-red-700">
             The oldest missed payment was due {date(overdue[0].due_date)}, {overdue[0].days_overdue}{' '}
             day{overdue[0].days_overdue === 1 ? '' : 's'} ago. <Money value={overdue[0].amount_outstanding} /> is
-            outstanding on it. Please contact OGESEOUS to agree a way forward.
+            outstanding on it. Please contact Ogeeseous Microfinance Co. Ltd to agree a way forward.
           </p>
         </div>
       )}
@@ -159,7 +159,7 @@ export default function StudentLoan() {
         <Card title="Repayment schedule">
           <Empty>
             This loan has no installment schedule. Loans disbursed before the schedule feature was
-            added are still valid — contact OGESEOUS to agree your payment dates.
+            added are still valid — contact Ogeeseous Microfinance Co. Ltd to agree your payment dates.
           </Empty>
         </Card>
       ) : (
@@ -227,7 +227,7 @@ export default function StudentLoan() {
       </Card>
 
       <p className="text-xs text-slate-400">
-        Disbursed {date(loan.disbursed_at)}. If a figure here looks wrong, contact OGESEOUS before
+        Disbursed {date(loan.disbursed_at)}. If a figure here looks wrong, contact Ogeeseous Microfinance Co. Ltd before
         paying against it — payments are applied to the oldest unpaid installment first.
       </p>
     </div>

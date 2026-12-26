@@ -37,12 +37,12 @@ export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number]
 // ---------------------------------------------------------------------------------------
 // Which university a student says they attend decides how step 1 behaves.
 //
-// Ruaha Catholic University is the only institution OGESEOUS holds a register for
+// Ruaha Catholic University is the only institution Ogeeseous Microfinance Co. Ltd holds a register for
 // (public.rucu_students). Its students are found by registration number and last name, and their
 // name, registration number, programme and year of study are then read-only because they come from
 // the register rather than from the keyboard.
 //
-// The other two have no register with OGESEOUS, so their students enter their own details and staff
+// The other two have no register with Ogeeseous Microfinance Co. Ltd, so their students enter their own details and staff
 // confirm them during review. That is a weaker claim on purpose, and it is recorded as
 // SELF_DECLARED, which is why the confirmed panel words the two differently.
 //
@@ -96,19 +96,19 @@ export const STATUS_LABEL: Record<string, string> = {
 /** One line a student can read on their dashboard without having to ask the office. */
 export const STATUS_EXPLAIN: Record<string, string> = {
   NOT_APPLIED: 'You have not started an application yet.',
-  DRAFT: 'Saved but NOT submitted. OGESEOUS cannot see it and it is not being reviewed.',
+  DRAFT: 'Saved but NOT submitted. Ogeeseous Microfinance Co. Ltd cannot see it and it is not being reviewed.',
   SUBMITTED: 'Received. It is in the queue for a loan officer.',
   UNDER_REVIEW: 'A loan officer is assessing your application. Nothing is needed from you right now.',
   PENDING_LOAN_OFFICER: 'A loan officer is assessing your application. Nothing is needed from you right now.',
   RETURNED_TO_LOAN_OFFICER: 'The manager sent this back to the loan officer for a fresh assessment.',
-  ACTION_REQUIRED: 'OGESEOUS needs something from you before this can move on. See the note below.',
+  ACTION_REQUIRED: 'Ogeeseous Microfinance Co. Ltd needs something from you before this can move on. See the note below.',
   PENDING_MANAGER: 'The loan officer has forwarded it. A manager is considering it now.',
   PENDING_ACCOUNTANT: 'The manager approved it. The accountant is preparing your loan terms.',
   RETURNED_TO_ACCOUNTANT: 'The manager asked the accountant to correct the loan terms.',
   PENDING_TERMS_APPROVAL: 'The accountant has prepared your terms and the manager is reviewing them.',
   TERMS_APPROVED: 'Your loan terms are ready. Open your application to read them and accept or decline them.',
   TERMS_ACCEPTED: 'You accepted the terms. The accountant will disburse the money.',
-  APPROVED: 'Approved and waiting for disbursement. OGESEOUS will contact you.',
+  APPROVED: 'Approved and waiting for disbursement. Ogeeseous Microfinance Co. Ltd will contact you.',
   REJECTED: 'Not approved. The reason is shown below.',
   DISBURSED: 'The money has been sent. See your loan for the repayment schedule.',
   PAID_OFF: 'Every installment is paid. The accountant is doing the final reconciliation.',
@@ -138,9 +138,53 @@ export const PURPOSE_LABELS: Record<string, string> = {
 export const purposeText = (code: string | null | undefined, other: string | null | undefined): string =>
   code === 'OTHER' ? other?.trim() || 'Other' : PURPOSE_LABELS[code ?? ''] ?? code ?? '—'
 
+// ---------------------------------------------------------------------------------------
+// Education level — asked on step 1, migration 037.
+//
+// The list below mirrors the CHECK constraint `student_profiles_education_level_check` exactly,
+// the same relationship PURPOSES has with loan_applications_purpose_check: the database is the
+// authority and this is what the dropdown offers. If they ever disagree the database wins and the
+// form shows the error the database gave.
+//
+// OTHER carries the wording "Not a university student" because that is what it is for. This
+// application exists to lend to university students, so an applicant who is not one is a real and
+// expected case that must be answerable without lying — the loan officer reads the answer, not a
+// field left blank.
+// ---------------------------------------------------------------------------------------
+export const EDUCATION_LEVELS = [
+  'FORM_SIX',
+  'CERTIFICATE',
+  'DIPLOMA',
+  'BACHELOR',
+  'MASTERS',
+  'DOCTORATE',
+  'OTHER',
+] as const
+
+export type EducationLevel = (typeof EDUCATION_LEVELS)[number]
+
+export const EDUCATION_LABELS: Record<string, string> = {
+  FORM_SIX: 'Form Six (Advanced Level)',
+  CERTIFICATE: 'Certificate',
+  DIPLOMA: 'Diploma',
+  BACHELOR: "Bachelor's Degree",
+  MASTERS: "Master's Degree",
+  DOCTORATE: 'Doctorate / PhD',
+  OTHER: 'Other / Not a university student',
+}
+
+/** The stored value is always 20 digits; hyphens and spaces are stripped before counting. */
+export const NIDA_DIGITS = 20
+
 export const APP_DOC_TYPES = ['STUDENT_ID', 'NATIONAL_ID', 'GUARANTOR_ID', 'OTHER'] as const
 export type AppDocType = (typeof APP_DOC_TYPES)[number]
 
+/**
+ * The four types are unchanged by the 037 upgrade — the database CHECK on loan_documents.doc_type
+ * and required_document_types() both still hold exactly this list, and AdminSettings.validate()
+ * refuses anything outside it. What the upgrade changed is how precisely each one is described,
+ * because a student who uploads the wrong thing discovers it at the last step.
+ */
 export const APP_DOC_LABELS: Record<AppDocType, string> = {
   STUDENT_ID: 'Student ID',
   NATIONAL_ID: 'National ID (NIDA)',
@@ -149,10 +193,10 @@ export const APP_DOC_LABELS: Record<AppDocType, string> = {
 }
 
 export const APP_DOC_HINTS: Record<AppDocType, string> = {
-  STUDENT_ID: 'The student identity card issued by your university.',
-  NATIONAL_ID: 'Your National Identification Card, both sides in one photo.',
-  GUARANTOR_ID: 'The National ID of the guarantor you named.',
-  OTHER: 'Anything else you think we should see. Optional.',
+  STUDENT_ID: 'The student identity card issued by your university. Both sides in one photo if the card has printing on the back.',
+  NATIONAL_ID: 'Your NIDA National Identification Card, both sides in one photo. The 20-digit number you entered on step 1 must match it.',
+  GUARANTOR_ID: 'The National Identification Card of the guarantor you named — the same person whose registration number you entered.',
+  OTHER: 'Anything else you think we should see, for example a bursary letter or a fee structure. Optional unless your loan officer asks for it.',
 }
 
 export const missingDocuments = (required: readonly string[], attached: readonly string[]): AppDocType[] =>
@@ -219,20 +263,24 @@ export const isOneOf = (list: readonly string[], value: string | null | undefine
 // ---------------------------------------------------------------------------------------
 // The wizard's shape.
 //
-// Seven steps and a submitted screen, in the order the requirements set out: who and where you
-// study, how we reach you, what you want, what you can afford, who backs you, the papers, and then
-// a review of everything.
+// Six steps and a submitted screen. Migration 037 removed the seventh, "Financial": the
+// application no longer asks what a student earns, so there is nothing to collect on it and a
+// step that asks for nothing is a step that only delays the submit. The columns it used to fill
+// are still on loan_applications and staff still see every historical figure — what changed is
+// that no new applicant is asked and submission no longer depends on it.
 //
-// Contact sits second, before Loan Details, where it used to sit third. That is the only ordering
-// change and it is deliberate: the number collected on the contact step is what proves ownership on
-// the public tracking page, so it is asked for as soon as the student has given their name and
-// university rather than after they have already entered an amount and a purpose.
+// Step 1 also carries the education level and the NIDA number, which is why it is not labelled
+// after the register lookup alone. They are identity, they are answered before anything else, and
+// they are the same two fields a returning student is sent back to when they are missing.
+//
+// Contact stays second, before Loan Details: the number collected there is what proves ownership
+// on the public tracking page, so it is asked for as soon as the student has given their name and
+// university rather than after they have entered an amount and a purpose.
 // ---------------------------------------------------------------------------------------
 export const WIZARD_STEPS = [
   'student',
   'contact',
   'loan',
-  'financial',
   'guarantor',
   'documents',
   'review',
@@ -244,18 +292,17 @@ export const STEP_LABELS: Record<WizardStep, string> = {
   student: 'Student',
   contact: 'Contact',
   loan: 'Loan Details',
-  financial: 'Financial',
   guarantor: 'Guarantor',
   documents: 'Documents',
   review: 'Review',
 }
 
 /**
- * The progress indicator as a student is meant to read it: the seven steps, then Submitted.
+ * The progress indicator as a student is meant to read it: the six steps, then Submitted.
  *
  * Submitted is not a WizardStep — there is nothing to go back to and nothing to edit — so it is a
- * separate item appended here rather than an eighth entry in WIZARD_STEPS, where nextStep() would
- * happily navigate to it and prevStep() would walk back out of it.
+ * separate item appended here rather than an entry in WIZARD_STEPS, where nextStep() would happily
+ * navigate to it and prevStep() would walk back out of it.
  */
 export const PROGRESS_ITEMS: { key: string; label: string }[] = [
   ...WIZARD_STEPS.map((key) => ({ key, label: STEP_LABELS[key] })),
@@ -281,22 +328,24 @@ export const prevStep = (key: WizardStep): WizardStep | null => {
  */
 export type DraftFacts = {
   student_confirmed_at: string | null
+  // Identity, asked on step 1. Migration 037 made both a condition of submitting, so they are
+  // facts about the draft rather than merely profile fields — a returning student who has
+  // confirmed but never answered them must be sent back to step 1, not on to the loan form.
+  education_level: string | null
+  nida_number: string | null
   amount: number | null
   purpose: string | null
   purpose_other: string | null
   repayment_period_months: number | null
-  monthly_income: number | null
-  income_source: string | null
-  monthly_expenses: number | null
-  has_financial_support: boolean | null
-  support_amount: number | null
-  support_source: string | null
+  // Guarantor. The registration number joined the block in 037 and is required with the rest.
   guarantor_full_name: string | null
   guarantor_relationship: string | null
   guarantor_phone: string | null
   guarantor_national_id: string | null
   guarantor_address: string | null
-  // Contact lives on student_profiles, not on the application.
+  guarantor_registration_number: string | null
+  // Contact lives on student_profiles, not on the application. All five are required now: the
+  // emergency contact was optional until 037 and is validated as a condition of submitting.
   phone: string | null
   address: string | null
   emergency_contact_name: string | null
@@ -307,6 +356,23 @@ export type DraftFacts = {
 export const digits = (v: string | null | undefined): string => (v ?? '').replace(/\D/g, '')
 const present = (v: string | null | undefined, min: number): boolean => (v ?? '').trim().length >= min
 const has = (v: number | null | undefined): boolean => typeof v === 'number' && Number.isFinite(v)
+
+/**
+ * Step 1 is complete when the record has been confirmed AND the two identity answers are in.
+ *
+ * Confirmation alone is not enough any more. save_application_identity() is the only thing that
+ * writes education_level and nida_number, and validate_application_submission() refuses a
+ * submission without both, so a student who confirmed before migration 037 has a confirmed record
+ * and an application that will not submit. Landing them on step 2 would hide the problem until the
+ * last step; landing them on step 1 puts the two empty fields in front of them.
+ */
+export function identityStepDone(d: DraftFacts): boolean {
+  return (
+    present(d.student_confirmed_at, 1) &&
+    (EDUCATION_LEVELS as readonly string[]).includes((d.education_level ?? '').trim().toUpperCase()) &&
+    digits(d.nida_number).length === NIDA_DIGITS
+  )
+}
 
 /**
  * The loan step is complete when the server would accept save_application_loan().
@@ -326,19 +392,33 @@ export function loanStepDone(d: DraftFacts): boolean {
   )
 }
 
+/**
+ * The contact step is complete when every one of the five fields the server demands is in.
+ *
+ * The emergency contact used to be a niceness: contactStepDone() checked only phone and address
+ * while save_application_contact() accepted three blank emergency fields. Migration 037 requires
+ * all three, at save time and again at submit, so the mirror here has to require them too —
+ * otherwise the wizard would call a step finished and the server would refuse it, which is the
+ * exact disagreement this module exists to prevent.
+ */
 export function contactStepDone(d: DraftFacts): boolean {
-  return digits(d.phone).length >= 9 && present(d.address, 3)
+  return (
+    digits(d.phone).length >= 9 &&
+    present(d.address, 3) &&
+    present(d.emergency_contact_name, 3) &&
+    present(d.emergency_contact_relationship, 2) &&
+    digits(d.emergency_contact_phone).length >= 9
+  )
 }
 
-/** The financial step is complete when the server would accept save_application_financial(). */
-export function financialStepDone(d: DraftFacts): boolean {
-  if (!has(d.monthly_income) || !present(d.income_source, 2) || !has(d.monthly_expenses)) return false
-  if (d.has_financial_support) {
-    return has(d.support_amount) && (d.support_amount ?? 0) > 0 && present(d.support_source, 2)
-  }
-  return true
-}
-
+/**
+ * The guarantor step is complete when the server would accept save_application_guarantor().
+ *
+ * The registration number is required together with the other five whenever the block itself is
+ * required, which is the choice that was made explicitly: an applicant whose guarantor is not a
+ * student can turn the guarantor rule off in /admin/settings rather than be told a number they
+ * cannot have. When the block is not required, nothing here is checked — same as before.
+ */
 export function guarantorStepDone(d: DraftFacts, required: boolean): boolean {
   if (!required) return true
   return (
@@ -346,7 +426,8 @@ export function guarantorStepDone(d: DraftFacts, required: boolean): boolean {
     present(d.guarantor_relationship, 2) &&
     digits(d.guarantor_phone).length >= 9 &&
     present(d.guarantor_national_id, 5) &&
-    present(d.guarantor_address, 5)
+    present(d.guarantor_address, 5) &&
+    present(d.guarantor_registration_number, 3)
   )
 }
 
@@ -356,6 +437,12 @@ export function documentsStepDone(attached: readonly string[], required: readonl
 
 /**
  * Where to open the wizard for a returning student: the first step they have not finished.
+ *
+ * The checks run in STEP ORDER, not in the order they were written. They used to ask about the
+ * loan before the contact details, so a student missing both landed on step 3, saved, and was
+ * taken to step 4 — never seeing step 2 at all. "The first step they have not finished" means the
+ * earliest one, and the earliest one is the one to return to.
+ *
  * A student who has never confirmed their record always lands on step 1, whatever else is stored,
  * because nothing downstream of it can be trusted without it.
  */
@@ -364,10 +451,9 @@ export function resumeStep(
   attached: readonly string[],
   opts: { guarantorRequired: boolean; requiredDocs: readonly string[] },
 ): WizardStep {
-  if (!present(d.student_confirmed_at, 1)) return 'student'
-  if (!loanStepDone(d)) return 'loan'
+  if (!identityStepDone(d)) return 'student'
   if (!contactStepDone(d)) return 'contact'
-  if (!financialStepDone(d)) return 'financial'
+  if (!loanStepDone(d)) return 'loan'
   if (!guarantorStepDone(d, opts.guarantorRequired)) return 'guarantor'
   if (!documentsStepDone(attached, opts.requiredDocs)) return 'documents'
   return 'review'

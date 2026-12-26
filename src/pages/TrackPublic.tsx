@@ -120,7 +120,7 @@ export default function TrackPublic() {
             check that you are using the phone number on the account you applied with.
           </p>
           <p className="mt-2 text-sm text-slate-600">
-            If it still does not match, call or visit the OGESEOUS office rather than trying again:
+            If it still does not match, call or visit the Ogeeseous Microfinance Co. Ltd office rather than trying again:
             after many attempts this page stops answering for a while.
           </p>
         </div>
@@ -158,7 +158,7 @@ export default function TrackPublic() {
 
           {result.action_required && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              OGESEOUS has asked you for something before this application can move on. Sign in to
+              Ogeeseous Microfinance Co. Ltd has asked you for something before this application can move on. Sign in to
               your account, or call the office, to see what.
             </div>
           )}

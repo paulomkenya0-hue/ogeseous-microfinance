@@ -3,7 +3,7 @@
  * secret and can be changed without a new migration.
  *
  * NOTHING INVENTED. The original file said that and then shipped empty contact details, which the
- * site rendered as "To be provided by OGESEOUS" in the footer, the About page and the Contact
+ * site rendered as "To be provided by Ogeeseous Microfinance Co. Ltd" in the footer, the About page and the Contact
  * page. Those blanks are still visible to the public — fill them in before launch.
  *
  * The same values also live in the `app_settings` table (migration 011), where a manager can edit
@@ -11,7 +11,9 @@
  * manager may need to correct at short notice; this file is the fallback and the build-time copy.
  */
 export const site = {
-  name: 'OGESEOUS MICROFINANCE',
+  name: 'OGESEOUS MICROFINANCE CO. LTD',
+  /** How the institution is named in a sentence, as opposed to the logo lockup above. */
+  proseName: 'Ogeeseous Microfinance Co. Ltd',
   tagline: 'Empowering Students, Building Futures',
   logoUrl: '/logo.jpg' as string, // e.g. '/logo.png' — put the official file in public/ and point here
   copyright: '© Paulo Mkenya',

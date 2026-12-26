@@ -189,6 +189,61 @@ export async function openPaymentProof(path: string): Promise<void> {
 }
 
 
+// ---------------------------------------------------------------------------------------
+// Collateral photographs (migration 038, Module 10)
+//
+// Staff, not students, upload these: the record is made by a manager and so is its evidence.
+// The path's first segment is the APPLICATION id rather than the uploader's uid, because that is
+// what the storage policy and save_application_collateral() both check — a photograph attached to
+// one application cannot be pointed at another.
+// ---------------------------------------------------------------------------------------
+
+export const COLLATERAL_BUCKET = 'collateral-photos'
+
+/** The first path segment must be a uuid, or the path is not one this module will touch. */
+export function isApplicationPath(path: string): boolean {
+  return /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\//.test(path)
+}
+
+export async function uploadCollateralPhoto(applicationId: string, file: File): Promise<string> {
+  const problem = fileProblem(file)
+  if (problem) throw new Error(problem)
+
+  const ext = EXT_FOR_TYPE[file.type] ?? 'bin'
+  const path = `${applicationId}/collateral-${Date.now()}.${ext}`
+  const { error } = await supabase.storage.from(COLLATERAL_BUCKET).upload(path, file, {
+    upsert: false,
+    contentType: file.type,
+    cacheControl: '3600',
+  })
+  if (error) throw new Error(error.message)
+  return path
+}
+
+export async function openCollateralPhoto(path: string): Promise<void> {
+  const { data, error } = await supabase.storage.from(COLLATERAL_BUCKET).createSignedUrl(path, 60)
+  if (error) throw new Error(error.message)
+  if (!data?.signedUrl) throw new Error('That photograph could not be opened.')
+  window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
+}
+
+/**
+ * Best-effort removal of a photograph after its record has been deleted.
+ *
+ * The row is gone by then, so a failure here leaves an unreferenced object in a private bucket —
+ * visible only to staff, and tidy-able by hand — rather than a row pointing at nothing. Guarded
+ * on the path shape because `paths` arrives from the caller.
+ */
+export async function discardCollateralPhoto(path: string): Promise<void> {
+  if (!isApplicationPath(path)) return
+  try {
+    await supabase.storage.from(COLLATERAL_BUCKET).remove([path])
+  } catch {
+    // Deliberately swallowed; the record is already gone either way.
+  }
+}
+
+
 /**
  * Deletes one object the caller owns, quietly.
  *

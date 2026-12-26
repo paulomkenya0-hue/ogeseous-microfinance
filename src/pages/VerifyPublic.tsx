@@ -58,7 +58,7 @@ export default function VerifyPublic() {
     <div className="mx-auto max-w-lg px-4 py-12">
       <h1 className="mb-1 text-2xl font-bold text-navy">Application Verification</h1>
       <p className="mb-6 text-sm text-slate-600">
-        Confirm that a printed or shared OGESEOUS loan application is genuine. Both the application
+        Confirm that a printed or shared Ogeeseous Microfinance Co. Ltd loan application is genuine. Both the application
         number and the verification code are needed — the code is printed under the QR code.
       </p>
 
@@ -111,7 +111,7 @@ export default function VerifyPublic() {
               <b>Submitted:</b> {dateTime(result.submitted_at)}
             </p>
             <p className="mt-3 text-xs text-green-800">
-              This confirms the application exists in OGESEOUS's records with these details. It does
+              This confirms the application exists in Ogeeseous Microfinance Co. Ltd's records with these details. It does
               not confirm that a loan was approved or paid out — check with the office directly
               before acting on it.
             </p>

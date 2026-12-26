@@ -54,19 +54,34 @@ export default function AdminCollections() {
     const channel = window.prompt('Channel (SMS / EMAIL / CALL / VISIT):', 'SMS')
     if (channel === null) return
 
+    const chosen = channel.trim().toUpperCase()
     setBusy(loanId)
+
+    if (chosen === 'SMS') {
+      const { data, error: e } = await supabase.rpc('queue_sms_reminder', {
+        p_loan_id: loanId,
+      })
+      setBusy(null)
+      if (e) {
+        setError(describeError(e))
+        return
+      }
+      setNotice(
+        `SMS queued (${String(data ?? '')}). It is not sent until SMS is enabled and a worker invokes the Supabase Edge Function with Twilio secrets configured.`,
+      )
+      return
+    }
+
     const { error: e } = await supabase.rpc('log_reminder', {
       p_loan_id: loanId,
-      p_channel: channel.trim().toUpperCase(),
+      p_channel: chosen,
     })
     setBusy(null)
     if (e) {
       setError(describeError(e))
       return
     }
-    setNotice(
-      `Reminder logged (${channel.trim().toUpperCase()}). Note: no SMS or email provider is configured yet, so this records that contact was ATTEMPTED — it did not message the student.`,
-    )
+    setNotice(`Reminder logged (${chosen}). No SMS or email provider was called.`)
   }
 
   const markDefaulted = async (loanId: string) => {
