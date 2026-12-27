@@ -2,17 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc } from '../lib/api'
-import {
-  Badge,
-  Card,
-  Empty,
-  ErrorNote,
-  STATUS_TONE,
-  Table,
-  askReason,
-  confirmAction,
-  dateTime,
-} from '../components/ui'
+import { askReason, Badge, Card, confirmAction, dateTime, Empty, ErrorNote, PageHeader, STATUS_TONE, Table } from '../components/ui'
 import { ROLE_LABELS, STAFF_ROLES, universityName } from '../config/site'
 import { APP_DOC_TYPES } from '../lib/application'
 import { resetPublicContact } from '../lib/publicSettings'
@@ -380,7 +370,10 @@ export default function AdminSettings() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Settings</h1>
+      <PageHeader
+        title="Settings"
+        subtitle="Contact details, the brand shown across the site, and the switches that change how the system behaves."
+      />
       <ErrorNote error={error} onRetry={() => void loadSettings()} />
       {saved && <p className="mb-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">{saved}</p>}
 

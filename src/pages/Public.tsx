@@ -5,8 +5,8 @@ import { usePublicContact } from '../lib/publicSettings'
 import { isEmail, isPhone } from '../lib/validate'
 
 const Sec = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="mx-auto max-w-6xl px-4 py-12">
-    <h2 className="mb-6 text-2xl font-bold text-navy">{title}</h2>
+  <section className="mx-auto max-w-6xl px-4 py-14 md:py-16">
+    <h2 className="mb-7 text-2xl font-bold tracking-tight text-navy sm:text-3xl">{title}</h2>
     {children}
   </section>
 )
@@ -32,33 +32,84 @@ const STEPS: [string, string, string][] = [
   ['04', 'Track', 'You are given an application number such as OGS-2026-000184. Follow it from your account, or from the public tracking page using that number together with your phone number.'],
 ]
 
+/**
+ * The first two letters of a university code, for the card where no logo has been supplied.
+ *
+ * A literal "LOGO" in a dashed circle reads as an unfinished page. Two letters from the code
+ * the student already knows — RUCU, SUZA — identify the institution honestly, and cost nothing
+ * to maintain when a real logo is added later.
+ */
+const monogram = (code: string): string =>
+  code
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'U'
+
 export function Home() {
   return (
     <>
-      <section className="bg-gradient-to-br from-navy to-brand text-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-16 md:grid-cols-2 md:py-24">
+      <section className="relative overflow-hidden bg-gradient-to-br from-navy-900 via-navy to-brand text-white">
+        {/* Two soft light shapes give the banner depth without an image asset, and without
+            competing with the headline for attention. Hidden on small screens where the copy
+            already fills the width. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10 blur-2xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-32 left-1/4 h-80 w-80 rounded-full bg-accent/20 blur-3xl"
+        />
+
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:py-24">
           <div>
-            <h1 className="text-4xl font-extrabold leading-tight md:text-5xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">
+              {site.tagline}
+            </p>
+            <h1 className="mt-3 text-4xl font-extrabold leading-[1.08] tracking-tight md:text-5xl">
               Student Loans for a Brighter Future
             </h1>
-            <p className="mt-4 text-blue-100">
+            <p className="mt-4 max-w-lg text-base leading-relaxed text-blue-100">
               Ogeeseous Microfinance Co. Ltd provides student-focused financial support designed to help
               eligible university students pursue their education.
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
+
+            <div className="mt-7 flex flex-wrap gap-3">
               <Link to="/register" className="btn-primary">
                 Apply for a Loan
               </Link>
-              <Link to="/how-it-works" className="btn border border-white/60 text-white hover:bg-white/10">
+              <Link
+                to="/how-it-works"
+                className="btn border border-white/50 bg-white/5 text-white hover:bg-white/15"
+              >
                 How it works
               </Link>
             </div>
+
+            <ul className="mt-8 grid gap-2 text-sm text-blue-100 sm:grid-cols-3">
+              {[
+                'No collateral',
+                'Published repayment schedule',
+                'Track it with your number',
+              ].map((t) => (
+                <li key={t} className="flex items-start gap-2">
+                  <span aria-hidden="true" className="mt-0.5 text-accent-500">
+                    ✓
+                  </span>
+                  <span>{t}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/20">
+
+          <div className="overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-white/20">
             <img
               src={site.logoUrl}
               alt="Ogeeseous Microfinance Co. Ltd — Vision Beyond Limits"
-              className="h-64 w-full object-contain bg-navy md:h-80 lg:h-96"
+              className="h-64 w-full bg-navy object-contain md:h-80 lg:h-96"
               loading="eager"
             />
           </div>
@@ -69,9 +120,16 @@ export function Home() {
         <Sec title="Why Choose Ogeeseous Microfinance Co. Ltd">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(([t, d]) => (
-              <div className="card" key={t}>
-                <h3 className="font-semibold text-navy">{t}</h3>
-                <p className="mt-2 text-sm text-slate-600">{d}</p>
+              <div
+                className="card relative overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:shadow-lift"
+                key={t}
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand to-accent"
+                />
+                <h3 className="mt-1 font-semibold text-navy">{t}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{d}</p>
               </div>
             ))}
           </div>
@@ -81,32 +139,39 @@ export function Home() {
       <Sec title="Supported Universities">
         <div className="grid gap-4 sm:grid-cols-3">
           {site.universities.map((u) => (
-            <div className="card text-center" key={u.code}>
-              <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full border-2 border-dashed border-slate-300 text-[10px] text-slate-400">
-                LOGO
+            <div className="card text-center transition duration-200 hover:-translate-y-0.5 hover:shadow-lift" key={u.code}>
+              <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-brand/10 text-sm font-bold tracking-wide text-navy ring-1 ring-brand/20">
+                {monogram(u.code)}
               </div>
               <p className="font-semibold text-navy">{u.name}</p>
               <p className="text-xs text-slate-500">{u.code}</p>
             </div>
           ))}
         </div>
-        <p className="mt-4 text-sm text-slate-600">
+        <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-600">
           Student eligibility is subject to confirmation of student status and Ogeeseous Microfinance Co. Ltd
           requirements. Applying is not approval — a member of staff reviews every application.
         </p>
       </Sec>
 
-      <Sec title="How It Works">
-        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map(([n, t, d]) => (
-            <li className="card" key={n}>
-              <span className="text-3xl font-extrabold text-accent">{n}</span>
-              <h3 className="mt-1 font-semibold text-navy">{t}</h3>
-              <p className="text-sm text-slate-600">{d}</p>
-            </li>
-          ))}
-        </ol>
-      </Sec>
+      <div className="border-y border-slate-200 bg-white">
+        <Sec title="How It Works">
+          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map(([n, t, d]) => (
+              <li
+                className="card relative transition duration-200 hover:-translate-y-0.5 hover:shadow-lift"
+                key={n}
+              >
+                <span className="inline-grid h-9 w-9 place-items-center rounded-lg bg-accent-50 text-sm font-bold tabular-nums text-accent-700 ring-1 ring-accent/30">
+                  {n}
+                </span>
+                <h3 className="mt-3 font-semibold text-navy">{t}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{d}</p>
+              </li>
+            ))}
+          </ol>
+        </Sec>
+      </div>
     </>
   )
 }
@@ -124,10 +189,12 @@ export function HowItWorks() {
       </p>
       <ol className="grid gap-4 md:grid-cols-2">
         {STEPS.map(([n, t, d]) => (
-          <li className="card" key={n}>
-            <span className="text-2xl font-extrabold text-accent">{n}</span>
-            <h3 className="mt-1 font-semibold text-navy">{t}</h3>
-            <p className="text-sm text-slate-600">{d}</p>
+          <li className="card transition duration-200 hover:-translate-y-0.5 hover:shadow-lift" key={n}>
+            <span className="inline-grid h-9 w-9 place-items-center rounded-lg bg-accent-50 text-sm font-bold tabular-nums text-accent-700 ring-1 ring-accent/30">
+              {n}
+            </span>
+            <h3 className="mt-3 font-semibold text-navy">{t}</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{d}</p>
           </li>
         ))}
       </ol>

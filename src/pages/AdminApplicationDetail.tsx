@@ -3,17 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc, rpcOne } from '../lib/api'
-import {
-  Badge,
-  Card,
-  ErrorNote,
-  Money,
-  Row,
-  STATUS_TONE,
-  askReason,
-  confirmAction,
-  dateTime,
-} from '../components/ui'
+import { askReason, Badge, Card, confirmAction, dateTime, ErrorNote, LoadingBlock, Money, Row, STATUS_TONE } from '../components/ui'
 import { ROLE_LABELS, universityName, type Role } from '../config/site'
 import { openDocument, openPaymentProof, openCollateralPhoto, uploadCollateralPhoto, uploadPaymentProof, discardCollateralPhoto } from '../lib/storage'
 import {
@@ -23,14 +13,40 @@ import {
   EDUCATION_LABELS,
   LOAN_OFFICER_ACTION_STATUSES,
   MANAGER_ACTION_STATUSES,
-  STATUS_EXPLAIN,
   STATUS_LABEL,
+  STUDENT_VERIFICATION_EXPLAIN,
+  STUDENT_VERIFICATION_LABEL,
   TERMS_STATUS_LABEL,
+  isAwaitingStudentVerification,
   isOneOf,
   monthsLabel,
   purposeText,
+  statusExplain,
+  statusLabel,
   type AppDocType,
 } from '../lib/application'
+import {
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_METHODS,
+  disbursementSummary,
+  paymentMethodLabel,
+  proofRequiredFor,
+  proofRequirementReason,
+  referenceRequiredFor,
+  validateDisbursement,
+} from '../lib/disbursement'
+import {
+  VERIFICATION_DECISION_LABELS,
+  VERIFICATION_DECISIONS,
+  approvalBlockReason,
+  canApproveApplication,
+  canVerifyApplicationInStatus,
+  canVerifyStudent,
+  disbursementBlockReason,
+  verificationRefusal,
+  verificationState,
+  type VerificationDecision,
+} from '../lib/workflow'
 
 type Application = {
   id: string
@@ -59,6 +75,12 @@ type Application = {
   guarantor_registration_number: string | null
   student_confirmed_at: string | null
   verification_method: string | null
+  // Student verification, added by migration 042. NULL on every application submitted before it,
+  // which is why nothing here is NOT NULL and NULL is read as "fall back to the profile".
+  student_verification_status: string | null
+  student_verified_by: string | null
+  student_verified_at: string | null
+  student_verification_note: string | null
   programme: string | null
   year_of_study: string | null
   submitted_at: string | null
@@ -84,6 +106,10 @@ type Applicant = {
   email: string | null
   role: string
   account_status: string
+  // From application_student_detail(), extended by migration 042. The profile's own answer to
+  // "is this student real" — VERIFIED usually means the RUCU register matched.
+  verification_status: string | null
+  profile_verified_at: string | null
 }
 type DocRow = { doc_type: string; storage_path: string; uploaded_at: string }
 type CollateralRow = {
@@ -156,13 +182,6 @@ type Loan = {
 }
 type Policy = { annual_interest_rate: number; periods: number[] }
 type Quote = { installment_amount: number; total_interest: number; total_repayable: number }
-
-const CHANNELS: [string, string][] = [
-  ['MOBILE_MONEY', 'Mobile money'],
-  ['BANK_TRANSFER', 'Bank transfer'],
-  ['CASH', 'Cash'],
-  ['CHEQUE', 'Cheque'],
-]
 
 const termTone = (status: string) => STATUS_TONE[status] ?? 'slate'
 
@@ -299,6 +318,29 @@ export default function AdminApplicationDetail() {
   const officerCanAct = canLoanOfficer && isOneOf(LOAN_OFFICER_ACTION_STATUSES, status)
   const managerCanDecide = canManager && isOneOf(MANAGER_ACTION_STATUSES, status)
 
+  // ---------------------------------------------------------------------------------------
+  // Student verification, migration 042.
+  //
+  // One value, derived exactly the way public.student_verification_state() derives it: a refusal
+  // on this application wins, then the profile's own status, then "nobody has looked yet". The
+  // application column alone is not enough — on an application that predates 042 it is NULL even
+  // when the RUCU register matched the student months ago, and reading NULL as "unverified"
+  // would put a genuine student back in front of the manager for no reason.
+  // ---------------------------------------------------------------------------------------
+  const verificationStateNow = verificationState({
+    applicationVerification: app?.student_verification_status ?? null,
+    profileVerified: profile?.verification_status === 'VERIFIED',
+  })
+  const awaitingVerification = isAwaitingStudentVerification(status, verificationStateNow)
+  const managerMayVerify = canVerifyStudent(role) && canVerifyApplicationInStatus(status)
+  const approveGate = {
+    role,
+    status,
+    verification: app?.student_verification_status ?? null,
+    profileVerified: profile?.verification_status === 'VERIFIED',
+  }
+  const approveAllowed = canApproveApplication(approveGate)
+
   const activeTerms = useMemo(() => terms.filter((t) => t.status !== 'VOIDED'), [terms])
   const committed = activeTerms.reduce((sum, t) => sum + Number(t.principal_amount), 0)
   const requested = Number(app?.amount ?? 0)
@@ -383,6 +425,9 @@ export default function AdminApplicationDetail() {
 
   const managerDecide = async (decision: 'APPROVE' | 'REJECT' | 'RETURN') => {
     if (!app) return
+    if (decision === 'APPROVE' && !approveAllowed) {
+      return setError(approvalBlockReason(approveGate))
+    }
     const comment = askReason(
       decision === 'REJECT'
         ? 'Reason for rejection. This is shown to the student.'
@@ -415,6 +460,53 @@ export default function AdminApplicationDetail() {
         : decision === 'REJECT'
           ? 'Application rejected.'
           : 'Returned to the loan officer.',
+    )
+    await load()
+  }
+
+  /**
+   * The manager's student-verification decision — migration 042.
+   *
+   * Three decisions, one RPC, and the RPC is the only place that decides: manager_verify_student()
+   * refuses an accountant by name, refuses a student by name (least of all their own application)
+   * and records the comment in both the workflow table and the audit log. VERIFY does not approve
+   * the application; the credit decision is still managerDecide('APPROVE') afterwards, and that
+   * one now refuses unless this one has happened.
+   */
+  const verifyStudent = async (decision: VerificationDecision) => {
+    if (!app) return
+    const comment = askReason(
+      decision === 'VERIFY'
+        ? 'What have you checked? This comment is kept with the verification and shown to the student.'
+        : decision === 'REJECT'
+          ? 'Why are you refusing to verify this student? This is shown to them, and no money can be disbursed until it is resolved.'
+          : 'What do you need from the student before you can verify them? This is shown to them.',
+      decision === 'VERIFY' ? 3 : 5,
+    )
+    if (comment === null) return
+    if (
+      decision === 'VERIFY' &&
+      !confirmAction(
+        'Record this student as verified? This confirms their identity and supporting documents. ' +
+          'It does NOT approve the application — you still make the credit decision afterwards.',
+      )
+    )
+      return
+
+    setBusy(`verify-${decision}`)
+    const { error: e } = await supabase.rpc('manager_verify_student', {
+      p_application_id: app.id,
+      p_decision: decision,
+      p_comment: comment,
+    })
+    setBusy(null)
+    if (e) return setError(describeError(e))
+    setNotice(
+      decision === 'VERIFY'
+        ? 'Student verified. You can now approve the application.'
+        : decision === 'REJECT'
+          ? 'Verification refused and the application sent back to the student with your reason.'
+          : 'Information requested from the student. The stage reopens when they answer.',
     )
     await load()
   }
@@ -463,7 +555,7 @@ export default function AdminApplicationDetail() {
     await load()
   }
 
-  if (loading) return <p className="p-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={5} label="Loading the page" />
 
   if (!app) {
     return (
@@ -485,6 +577,7 @@ export default function AdminApplicationDetail() {
   const anyAction =
     officerCanAct ||
     managerCanDecide ||
+    managerMayVerify ||
     managerTerms.length > 0 ||
     accountantCanPrepare ||
     disburseableTerms.length > 0 ||
@@ -505,11 +598,119 @@ export default function AdminApplicationDetail() {
             {app.submitted_at ? dateTime(app.submitted_at) : 'never'}
           </p>
         </div>
-        <Badge tone={STATUS_TONE[app.status] ?? 'slate'}>{STATUS_LABEL[app.status] ?? app.status}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={awaitingVerification ? 'amber' : (STATUS_TONE[app.status] ?? 'slate')}>
+            {statusLabel(app.status, verificationStateNow)}
+          </Badge>
+          {/* The exact verification answer, alongside the status rather than folded into it: an
+              application can be "with the manager" and either already verified or waiting for
+              that verification, and those are not the same file. */}
+          {verificationStateNow !== 'AWAITING' && (
+            <Badge tone={verificationStateNow === 'VERIFIED' ? 'green' : 'red'}>
+              {STUDENT_VERIFICATION_LABEL[verificationStateNow] ?? verificationStateNow}
+            </Badge>
+          )}
+        </div>
       </header>
 
       {error && <ErrorNote error={error} onRetry={() => void load()} />}
       {notice && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+
+      {/* ------------------------------------------------------------------ verification */}
+      <Card
+        title="Student verification"
+        hint="A manager checks the identity and the supporting documents. Nothing else can proceed until this is answered."
+      >
+        {verificationStateNow === 'VERIFIED' ? (
+          <div className="rounded-lg bg-green-50 p-3 text-sm text-green-900">
+            <p className="font-medium">
+              {STUDENT_VERIFICATION_LABEL.VERIFIED}
+              {app.student_verified_at ? ` · ${dateTime(app.student_verified_at)}` : ''}
+              {profile?.verification_status === 'VERIFIED' && !app.student_verified_at
+                ? ' · from the RUCU register match'
+                : ''}
+            </p>
+            <p className="mt-1">
+              {STUDENT_VERIFICATION_EXPLAIN.VERIFIED}
+            </p>
+            {app.student_verification_note && (
+              <p className="mt-1 text-xs">Note: {app.student_verification_note}</p>
+            )}
+          </div>
+        ) : verificationStateNow === 'REJECTED' ? (
+          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+            <p className="font-medium">{STUDENT_VERIFICATION_LABEL.REJECTED}</p>
+            <p className="mt-1">{STUDENT_VERIFICATION_EXPLAIN.REJECTED}</p>
+            {app.student_verification_note && (
+              <p className="mt-1">
+                <span className="font-medium">Reason: </span>
+                {app.student_verification_note}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-medium">{STUDENT_VERIFICATION_LABEL.AWAITING}</p>
+            <p className="mt-1">{STUDENT_VERIFICATION_EXPLAIN.AWAITING}</p>
+            {app.student_verification_note && (
+              <p className="mt-1 text-xs">Last note: {app.student_verification_note}</p>
+            )}
+          </div>
+        )}
+
+        {canManager && (
+          <div className="mt-3">
+            {managerMayVerify ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="btn-primary"
+                    disabled={busy !== null}
+                    onClick={() => void verifyStudent('VERIFY')}
+                  >
+                    {busy === 'verify-VERIFY'
+                      ? 'Verifying…'
+                      : VERIFICATION_DECISION_LABELS.VERIFY}
+                  </button>
+                  <button
+                    className="btn-outline"
+                    disabled={busy !== null}
+                    onClick={() => void verifyStudent('REQUEST_INFO')}
+                  >
+                    {busy === 'verify-REQUEST_INFO'
+                      ? 'Requesting…'
+                      : VERIFICATION_DECISION_LABELS.REQUEST_INFO}
+                  </button>
+                  <button
+                    className="btn-danger"
+                    disabled={busy !== null}
+                    onClick={() => void verifyStudent('REJECT')}
+                  >
+                    {busy === 'verify-REJECT'
+                      ? 'Refusing…'
+                      : VERIFICATION_DECISION_LABELS.REJECT}
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-slate-500">
+                  {VERIFICATION_DECISIONS.join(' · ')} — each decision is recorded with your name,
+                  the time and your comment.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-slate-600">
+                {canVerifyStudent(role)
+                  ? 'This application cannot be verified in its current state.'
+                  : verificationRefusal(role)}
+              </p>
+            )}
+          </div>
+        )}
+        {!canManager && verificationStateNow === 'AWAITING' && (
+          <p className="mt-3 text-xs text-slate-500">
+            Waiting for a manager to complete this stage.
+          </p>
+        )}
+      </Card>
 
       {draft && (
         <div className="card border-slate-300 bg-slate-50 text-sm text-slate-700">
@@ -523,12 +724,12 @@ export default function AdminApplicationDetail() {
         title="Workflow"
         hint="Each stage is recorded with the officer, the time and the handover comment."
       >
-        <p className="text-sm text-slate-600">{STATUS_EXPLAIN[app.status] ?? ''}</p>
+        <p className="text-sm text-slate-600">{statusExplain(app.status, verificationStateNow)}</p>
 
         {!anyAction && (
           <p className="mt-3 text-sm text-slate-500">
             No action is available to your role at this stage. The application is waiting for{' '}
-            {STATUS_LABEL[app.status]?.toLowerCase() ?? 'the next stage'}.
+            {statusLabel(app.status, verificationStateNow).toLowerCase()}.
           </p>
         )}
 
@@ -541,7 +742,7 @@ export default function AdminApplicationDetail() {
               {busy === 'return-student' ? 'Returning…' : 'Request information from student'}
             </button>
             <button
-              className="btn border border-red-300 text-red-700"
+              className="btn-danger"
               disabled={busy !== null}
               onClick={() => void rejectAtOfficer()}
             >
@@ -554,7 +755,8 @@ export default function AdminApplicationDetail() {
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               className="btn-primary"
-              disabled={busy !== null}
+              disabled={busy !== null || !approveAllowed}
+              title={approveAllowed ? undefined : approvalBlockReason(approveGate)}
               onClick={() => void managerDecide('APPROVE')}
             >
               {busy === 'manager-APPROVE' ? 'Approving…' : 'Approve for terms'}
@@ -567,12 +769,15 @@ export default function AdminApplicationDetail() {
               {busy === 'manager-RETURN' ? 'Returning…' : 'Return to loan officer'}
             </button>
             <button
-              className="btn border border-red-300 text-red-700"
+              className="btn-danger"
               disabled={busy !== null}
               onClick={() => void managerDecide('REJECT')}
             >
               {busy === 'manager-REJECT' ? 'Rejecting…' : 'Reject application'}
             </button>
+            {!approveAllowed && (
+              <p className="w-full text-xs text-amber-800">{approvalBlockReason(approveGate)}</p>
+            )}
           </div>
         )}
 
@@ -613,6 +818,23 @@ export default function AdminApplicationDetail() {
           title="Loan terms and tranches"
           hint="Each tranche has its own terms, manager approval and student acceptance."
         >
+          {/* The accountant's actual complaint was a refusal with nothing to do about it. When
+              the only thing standing between these terms and the money is the student
+              verification, say so here, in the same words disburse_tranche() will use. */}
+          {canAccountant && verificationStateNow !== 'VERIFIED' && activeTerms.length > 0 && (
+            <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              {disbursementBlockReason({
+                role,
+                applicationStatus: status,
+                termsStatus:
+                  activeTerms.find((t) => t.status === 'ACCEPTED_BY_STUDENT')?.status ??
+                  activeTerms[0].status,
+                accountActive: profile?.account_status === 'ACTIVE',
+                verification: app?.student_verification_status ?? null,
+                profileVerified: profile?.verification_status === 'VERIFIED',
+              })}
+            </p>
+          )}
           {terms.length === 0 ? (
             <p className="text-sm text-slate-600">No terms have been prepared yet.</p>
           ) : (
@@ -700,14 +922,14 @@ export default function AdminApplicationDetail() {
                           Disbursement {disb.status === 'VOIDED' ? '(voided)' : ''}
                         </p>
                         <p className="text-xs text-slate-600">
-                          <Money value={disb.amount} /> · {disb.channel.replace('_', ' ').toLowerCase()} ·{' '}
+                          <Money value={disb.amount} /> · {paymentMethodLabel(disb.channel)} ·{' '}
                           {dateTime(disb.disbursed_at)}
                           {disb.reference ? ` · ref ${disb.reference}` : ''}
                         </p>
                         {disb.void_reason && (
                           <p className="text-xs text-red-700">Voided: {disb.void_reason}</p>
                         )}
-                        {disb.proof_path && (
+                        {disb.proof_path ? (
                           <button
                             className="btn-outline mt-2 px-2 py-1 text-xs"
                             disabled={docBusy === disb.proof_path}
@@ -715,6 +937,13 @@ export default function AdminApplicationDetail() {
                           >
                             {docBusy === disb.proof_path ? 'Opening…' : 'View proof'}
                           </button>
+                        ) : (
+                          <p className="mt-2 text-xs text-slate-500">
+                            No proof of payment attached
+                            {proofRequiredFor(disb.channel)
+                              ? ' — this method requires one.'
+                              : ' — not required for this method.'}
+                          </p>
                         )}
                       </div>
                     )}
@@ -865,7 +1094,13 @@ export default function AdminApplicationDetail() {
             <Row label="Relationship">{app.guarantor_relationship ?? '—'}</Row>
             <Row label="Phone">{app.guarantor_phone ?? '—'}</Row>
             <Row label="National ID">{app.guarantor_national_id ?? '—'}</Row>
-            <Row label="Registration number">{app.guarantor_registration_number ?? '—'}</Row>
+            {/* Migration 041 stopped asking for a guarantor registration number — a guarantor is
+                not necessarily a student. The row is rendered only for applications that
+                recorded one, so a historical value stays visible and a new application does not
+                show an empty field for something nobody is asked for any more. */}
+            {app.guarantor_registration_number && (
+              <Row label="Registration number">{app.guarantor_registration_number}</Row>
+            )}
             <Row label="Address">{app.guarantor_address ?? '—'}</Row>
           </dl>
         ) : (
@@ -1292,24 +1527,35 @@ function DisburseForm({
   onDone: (message: string) => Promise<void>
   onError: (message: string) => void
 }) {
-  const [channel, setChannel] = useState('MOBILE_MONEY')
+  const [channel, setChannel] = useState<string>('MOBILE_MONEY')
   const [reference, setReference] = useState('')
   const [proof, setProof] = useState<File | null>(null)
   const [confirmed, setConfirmed] = useState(false)
+  const [fieldError, setFieldError] = useState('')
 
   const key = `disb-${terms.terms_id}`
-  const needsReference = channel !== 'CASH'
+  const needsReference = referenceRequiredFor(channel)
+  const needsProof = proofRequiredFor(channel)
 
   const submit = async () => {
-    if (!proof) return onError('Attach proof of payment before recording this disbursement.')
-    if (needsReference && reference.trim() === '')
-      return onError('Enter the transaction reference for this payment.')
-    if (!confirmed)
-      return onError('Confirm that the money has actually been paid before recording this disbursement.')
+    // The same rule the server applies, checked here first so the accountant is told which field
+    // to fix rather than being handed a red banner after a round trip. Migration 043 enforces
+    // every line of this inside disburse_tranche(); nothing here can be used to get past it.
+    const problem = validateDisbursement({ method: channel, reference, proof, confirmed })
+    if (problem) {
+      setFieldError(problem)
+      return onError(problem)
+    }
+    setFieldError('')
 
     setBusy(key)
     try {
-      const path = await uploadPaymentProof(userId, reference.trim() || terms.terms_id.slice(0, 8), proof)
+      // A proof is uploaded only when there is one. Cash and mobile money may be recorded with
+      // no attachment at all; a bank transfer or cheque is refused above unless there is one.
+      const path = proof
+        ? await uploadPaymentProof(userId, reference.trim() || terms.terms_id.slice(0, 8), proof)
+        : null
+
       const { error } = await supabase.rpc('disburse_tranche', {
         p_terms_id: terms.terms_id,
         p_channel: channel,
@@ -1327,7 +1573,9 @@ function DisburseForm({
       setReference('')
       setConfirmed(false)
       await onDone(
-        `Tranche ${terms.tranche_no} disbursed. The repayment schedule starts from today.`,
+        `Tranche ${terms.tranche_no} disbursed by ${paymentMethodLabel(channel).toLowerCase()}${
+          path ? ' with proof of payment attached' : ' with no proof of payment attached'
+        }. The repayment schedule starts from today.`,
       )
     } catch (e) {
       setBusy(null)
@@ -1349,11 +1597,11 @@ function DisburseForm({
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm font-medium">
-          Channel
+          Payment method
           <select className="input mt-1" value={channel} onChange={(e) => setChannel(e.target.value)}>
-            {CHANNELS.map(([v, l]) => (
+            {PAYMENT_METHODS.map((v) => (
               <option key={v} value={v}>
-                {l}
+                {PAYMENT_METHOD_LABELS[v]}
               </option>
             ))}
           </select>
@@ -1365,29 +1613,47 @@ function DisburseForm({
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             maxLength={120}
+            placeholder={needsReference ? 'e.g. MP241200.1234.A56789' : 'Not needed for cash'}
           />
         </label>
       </div>
 
       <label className="mt-3 block text-sm font-medium">
-        Proof of payment
+        Proof of payment {needsProof ? <span className="text-red-700">— required</span> : <span className="text-slate-500">— optional</span>}
         <input
           type="file"
           className="mt-1 block w-full text-xs"
           accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
-          onChange={(e) => setProof(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            setProof(e.target.files?.[0] ?? null)
+            setFieldError('')
+          }}
         />
       </label>
+      <p className="mt-1 text-xs text-green-900">
+        {needsProof
+          ? proofRequirementReason(channel)
+          : proof
+            ? 'An attachment is optional for this payment method. It will still be recorded with the disbursement.'
+            : `No attachment needed for ${paymentMethodLabel(channel).toLowerCase()}. The reference identifies the payment.`}
+      </p>
 
       <label className="mt-3 flex items-start gap-2 text-sm">
         <input
           type="checkbox"
           className="mt-1"
           checked={confirmed}
-          onChange={(e) => setConfirmed(e.target.checked)}
+          onChange={(e) => {
+            setConfirmed(e.target.checked)
+            setFieldError('')
+          }}
         />
         <span>I confirm the money has actually been paid to the student.</span>
       </label>
+
+      {fieldError && <p className="mt-2 text-xs font-medium text-red-700">{fieldError}</p>}
+
+      <p className="mt-2 text-xs text-green-800">{disbursementSummary(channel)}</p>
 
       <button className="btn-primary mt-3" disabled={busy !== null} onClick={() => void submit()}>
         {busy === key ? 'Recording…' : 'Record disbursement'}

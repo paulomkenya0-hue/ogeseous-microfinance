@@ -116,6 +116,75 @@ export const STATUS_EXPLAIN: Record<string, string> = {
   CLOSED: 'Fully repaid, reconciled and closed. The file is complete.',
 }
 
+// ---------------------------------------------------------------------------------------
+// Student verification, migration 042.
+//
+// The application status on its own says "With the manager" for two very different files: one
+// whose student has already been verified and one the loan officer has just forwarded and nobody
+// has looked at yet. The second is the one the accountant will be blocked on, so it is named
+// exactly rather than folded into the same generic label.
+//
+// `student_verification_status` is a column added by 042 and is NULL on every application that
+// predates it. Every helper below therefore takes a nullable value and treats NULL as "fall back
+// to the plain status label", which is what the database does too.
+// ---------------------------------------------------------------------------------------
+export const STUDENT_VERIFICATION_LABEL: Record<string, string> = {
+  AWAITING: 'Awaiting student verification',
+  VERIFIED: 'Student verified',
+  REJECTED: 'Student verification refused',
+}
+
+export const STUDENT_VERIFICATION_EXPLAIN: Record<string, string> = {
+  AWAITING:
+    'The loan officer has approved this application. A manager must now check the student’s identity and supporting documents before it can go any further.',
+  VERIFIED:
+    'A manager has confirmed this student’s identity. The application can move on to the next approval stage.',
+  REJECTED:
+    'A manager refused to verify this student. The application has been sent back to the student with the reason, and no money can be disbursed until verification is completed.',
+}
+
+export const isAwaitingStudentVerification = (
+  status: string | null | undefined,
+  verification: string | null | undefined,
+): boolean => status === 'PENDING_MANAGER' && verification !== 'VERIFIED' && verification !== 'REJECTED'
+
+/**
+ * The label an application carries wherever it is listed.
+ *
+ * Only PENDING_MANAGER is ever rewritten, and only when verification is genuinely outstanding.
+ * Everything else keeps the status label it has always had, so no saved view, export or muscle
+ * memory changes meaning.
+ */
+export function statusLabel(
+  status: string | null | undefined,
+  verification?: string | null,
+): string {
+  const s = status ?? ''
+  if (isAwaitingStudentVerification(s, verification)) return STUDENT_VERIFICATION_LABEL.AWAITING
+  return STATUS_LABEL[s] ?? s
+}
+
+/**
+ * The one-line explanation that goes with {@link statusLabel}.
+ *
+ * PENDING_MANAGER is answered from the verification explanation rather than from the plain
+ * status text for every one of its three states, because those three sentences are what the
+ * stage actually means: waiting for the identity check, cleared for the credit decision, or
+ * refused. Anything else keeps the explanation it has always had.
+ */
+export function statusExplain(
+  status: string | null | undefined,
+  verification?: string | null,
+): string {
+  const s = status ?? ''
+  if (s === 'PENDING_MANAGER') {
+    const state =
+      verification === 'REJECTED' ? 'REJECTED' : verification === 'VERIFIED' ? 'VERIFIED' : 'AWAITING'
+    return STUDENT_VERIFICATION_EXPLAIN[state]
+  }
+  return STATUS_EXPLAIN[s] ?? ''
+}
+
 /** Mirrors the purpose CHECK constraint from migration 014. */
 export const PURPOSES = [
   'TUITION_FEES',
@@ -176,6 +245,48 @@ export const EDUCATION_LABELS: Record<string, string> = {
 /** The stored value is always 20 digits; hyphens and spaces are stripped before counting. */
 export const NIDA_DIGITS = 20
 
+/**
+ * How many of the 20 digits have been entered, capped at 20.
+ *
+ * Counted after every non-digit is removed, so a student who pastes
+ * "19981234-56789-01234-56" is shown 20/20 rather than 23/23. The cap matters: the input itself
+ * refuses a 21st digit, and a counter that could read "21/20" would be reporting a state the form
+ * cannot be in.
+ */
+export const nidaCount = (v: string | null | undefined): number =>
+  Math.min(digits(v).length, NIDA_DIGITS)
+
+/** The `15/20` counter shown beside the NIDA field. */
+export const nidaCounter = (v: string | null | undefined): string =>
+  `${nidaCount(v)}/${NIDA_DIGITS}`
+
+/**
+ * The message shown when the NIDA number cannot be submitted, or null when it is complete.
+ *
+ * "Fewer than 20" and "more than 20" are separate sentences because they need different fixes,
+ * and both are preferred to a single "invalid NIDA" that says nothing about what to do. The
+ * database enforces the same rule — validate_application_submission() and the CHECK constraints
+ * — so this is the readable half of a check that exists in two places on purpose.
+ */
+export function nidaError(v: string | null | undefined): string | null {
+  const n = digits(v).length
+  if (n === 0) return `Enter your ${NIDA_DIGITS}-digit National Identification Number (NIDA)`
+  if (n < NIDA_DIGITS)
+    return `Your NIDA number must be ${NIDA_DIGITS} digits — you have entered ${n}. Check your card and complete the number.`
+  if (n > NIDA_DIGITS)
+    return `Your NIDA number must be ${NIDA_DIGITS} digits — you have entered ${n}. Remove the extra digits.`
+  return null
+}
+
+/**
+ * Keep only the first 20 digits of what was typed.
+ *
+ * Used by the input's onChange so a 21st digit can never enter the state at all, rather than
+ * being accepted and then rejected on submit. Digits are dropped from the end; the value is never
+ * re-formatted or padded, so a number that starts with zero keeps its leading zero.
+ */
+export const clampNida = (v: string): string => digits(v).slice(0, NIDA_DIGITS)
+
 export const APP_DOC_TYPES = ['STUDENT_ID', 'NATIONAL_ID', 'GUARANTOR_ID', 'OTHER'] as const
 export type AppDocType = (typeof APP_DOC_TYPES)[number]
 
@@ -195,7 +306,7 @@ export const APP_DOC_LABELS: Record<AppDocType, string> = {
 export const APP_DOC_HINTS: Record<AppDocType, string> = {
   STUDENT_ID: 'The student identity card issued by your university. Both sides in one photo if the card has printing on the back.',
   NATIONAL_ID: 'Your NIDA National Identification Card, both sides in one photo. The 20-digit number you entered on step 1 must match it.',
-  GUARANTOR_ID: 'The National Identification Card of the guarantor you named — the same person whose registration number you entered.',
+  GUARANTOR_ID: 'The National Identification Card of the guarantor you named — the same person whose full name and phone number you entered.',
   OTHER: 'Anything else you think we should see, for example a bursary letter or a fee structure. Optional unless your loan officer asks for it.',
 }
 
@@ -337,12 +448,16 @@ export type DraftFacts = {
   purpose: string | null
   purpose_other: string | null
   repayment_period_months: number | null
-  // Guarantor. The registration number joined the block in 037 and is required with the rest.
+  // Guarantor. Migration 041 stopped collecting a registration number — a guarantor is not
+  // necessarily a student — but the column is still on the table, so the field stays on this
+  // type and keeps rendering for applications that recorded one. It is never a condition of
+  // anything: see guarantorStepDone().
   guarantor_full_name: string | null
   guarantor_relationship: string | null
   guarantor_phone: string | null
   guarantor_national_id: string | null
   guarantor_address: string | null
+  /** Historical only. Not collected since migration 041; never required. */
   guarantor_registration_number: string | null
   // Contact lives on student_profiles, not on the application. All five are required now: the
   // emergency contact was optional until 037 and is validated as a condition of submitting.
@@ -370,7 +485,9 @@ export function identityStepDone(d: DraftFacts): boolean {
   return (
     present(d.student_confirmed_at, 1) &&
     (EDUCATION_LEVELS as readonly string[]).includes((d.education_level ?? '').trim().toUpperCase()) &&
-    digits(d.nida_number).length === NIDA_DIGITS
+    // One rule, one place: nidaError() is the same twenty-digit check the input enforces on
+    // every keystroke and validate_application_submission() enforces on the server.
+    nidaError(d.nida_number) === null
   )
 }
 
@@ -414,10 +531,14 @@ export function contactStepDone(d: DraftFacts): boolean {
 /**
  * The guarantor step is complete when the server would accept save_application_guarantor().
  *
- * The registration number is required together with the other five whenever the block itself is
- * required, which is the choice that was made explicitly: an applicant whose guarantor is not a
- * student can turn the guarantor rule off in /admin/settings rather than be told a number they
- * cannot have. When the block is not required, nothing here is checked — same as before.
+ * There is no registration number in this list any more. Migration 041 removed the field from the
+ * form, from the save function and from submit validation, because a guarantor is not necessarily
+ * a university student and cannot be assumed to have one — asking for it turned every non-student
+ * guarantor into a validation error with no honest answer.
+ *
+ * guarantor_registration_number is still on DraftFacts and still read from the database: an
+ * application that recorded one before 041 keeps it and keeps showing it. It is simply no longer
+ * a condition of anything.
  */
 export function guarantorStepDone(d: DraftFacts, required: boolean): boolean {
   if (!required) return true
@@ -426,8 +547,7 @@ export function guarantorStepDone(d: DraftFacts, required: boolean): boolean {
     present(d.guarantor_relationship, 2) &&
     digits(d.guarantor_phone).length >= 9 &&
     present(d.guarantor_national_id, 5) &&
-    present(d.guarantor_address, 5) &&
-    present(d.guarantor_registration_number, 3)
+    present(d.guarantor_address, 5)
   )
 }
 

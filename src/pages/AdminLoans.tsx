@@ -4,19 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAdminList } from '../lib/useAdminList'
 import { describeError } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
-import {
-  Badge,
-  Card,
-  Empty,
-  ErrorNote,
-  Money,
-  Pager,
-  STATUS_TONE,
-  Table,
-  askReason,
-  confirmAction,
-  date,
-} from '../components/ui'
+import { askReason, Badge, Card, confirmAction, date, Empty, ErrorNote, LoadingBlock, Money, PageHeader, Pager, STATUS_TONE, Table } from '../components/ui'
 
 const PAGE_SIZE = 25
 
@@ -140,7 +128,10 @@ export default function AdminLoans() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Loans</h1>
+      <PageHeader
+        title="Loans"
+        subtitle="Every disbursed loan, and where it stands against its repayment schedule."
+      />
 
       <ErrorNote error={actionError} />
       {notice && <p className="mb-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
@@ -151,7 +142,7 @@ export default function AdminLoans() {
       >
         <ErrorNote error={awaiting.error} onRetry={awaiting.reload} />
         {awaiting.loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <LoadingBlock label="Loading" />
         ) : awaiting.rows.length === 0 ? (
           <Empty>Nothing awaiting disbursement.</Empty>
         ) : (
@@ -189,7 +180,7 @@ export default function AdminLoans() {
       <Card title="Loan files">
         <ErrorNote error={loans.error} onRetry={loans.reload} />
         {loans.loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <LoadingBlock label="Loading" />
         ) : loans.rows.length === 0 ? (
           <Empty>No loans disbursed yet.</Empty>
         ) : (

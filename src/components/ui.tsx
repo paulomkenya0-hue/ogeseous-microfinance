@@ -5,25 +5,53 @@ export const Card = ({
   title,
   hint,
   actions,
+  className = '',
   children,
 }: {
   title?: string
   hint?: ReactNode
   actions?: ReactNode
+  className?: string
   children: ReactNode
 }) => (
-  <section className="card">
+  <section className={`card ${className}`}>
     {title && (
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-semibold text-navy">{title}</h2>
-          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      <header className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold tracking-tight text-navy">{title}</h2>
+          {hint && <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{hint}</p>}
         </div>
-        {actions}
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
     )}
     {children}
   </section>
+)
+
+/**
+ * The heading every page opens with.
+ *
+ * A title, one sentence saying what the page is for, and the actions that belong to the whole
+ * page rather than to any one card. Giving every screen the same opening means a reader always
+ * knows where they are before they start reading rows, which matters most on the pages where a
+ * wrong read costs money.
+ */
+export const PageHeader = ({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string
+  subtitle?: ReactNode
+  actions?: ReactNode
+}) => (
+  <header className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
+    <div className="min-w-0">
+      <h1 className="text-xl font-bold tracking-tight text-navy sm:text-2xl">{title}</h1>
+      {subtitle && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-600">{subtitle}</p>}
+    </div>
+    {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+  </header>
 )
 
 /**
@@ -46,7 +74,26 @@ export const ErrorNote = ({ error, onRetry }: { error: string; onRetry?: () => v
   ) : null
 
 export const Empty = ({ children }: { children: ReactNode }) => (
-  <p className="text-slate-600">{children}</p>
+  <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-600">
+    {children}
+  </p>
+)
+
+/**
+ * What a table looks like while it is being fetched.
+ *
+ * A spinner says "something is happening"; a skeleton says "this is where the rows will be",
+ * which is the more useful answer — the reader's eye stays where the content is going to appear
+ * and the page does not jump when it arrives. The label stays in an aria-live region so a screen
+ * reader is told the same thing the skeleton shows.
+ */
+export const LoadingBlock = ({ rows = 4, label = 'Loading' }: { rows?: number; label?: string }) => (
+  <div className="space-y-2" role="status" aria-label={label}>
+    <span className="sr-only">{label}…</span>
+    {Array.from({ length: rows }, (_, i) => (
+      <div key={i} className="skeleton h-9" style={{ width: `${100 - (i % 3) * 8}%` }} />
+    ))}
+  </div>
 )
 
 export const TONE = {
@@ -61,7 +108,9 @@ export const TONE = {
 export type Tone = keyof typeof TONE
 
 export const Badge = ({ tone = 'slate', children }: { tone?: Tone; children: ReactNode }) => (
-  <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${TONE[tone]}`}>
+  <span
+    className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium leading-5 ring-1 ring-inset ring-black/5 ${TONE[tone]}`}
+  >
     {children}
   </span>
 )
@@ -130,9 +179,9 @@ export function Stepper({
           const inner = (
             <>
               <span
-                className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[11px] font-semibold ${
+                className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[11px] font-semibold tabular-nums transition ${
                   active
-                    ? 'border-brand bg-brand text-white'
+                    ? 'border-brand bg-brand text-white shadow-sm ring-4 ring-brand/15'
                     : done
                       ? 'border-green-600 bg-green-600 text-white'
                       : 'border-slate-300 bg-white text-slate-500'
@@ -188,17 +237,26 @@ export const Table = ({
   head: string[]
   children: ReactNode
 }) => (
-  <div className="overflow-x-auto">
-    <table className="w-full text-left text-sm">
+  // overflow-x-auto rather than a responsive card layout: a financial table with six columns
+  // squeezed onto a phone is harder to read than the same table scrolled sideways, and the
+  // figures must never be truncated.
+  <div className="-mx-1 overflow-x-auto px-1">
+    <table className="w-full min-w-full border-collapse text-left text-sm">
       <thead>
-        <tr className="border-b text-slate-500">
+        <tr className="border-b border-slate-200">
           {head.map((h) => (
-            <th key={h} className="py-2 pr-3 font-medium">
+            <th
+              key={h}
+              scope="col"
+              className="whitespace-nowrap py-2.5 pr-3 text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
               {h}
             </th>
           ))}
         </tr>
       </thead>
+      {/* No divide-y here: every page already draws its own row rule (border-b last:border-0),
+          and a second one would double every line in the table. */}
       <tbody>{children}</tbody>
     </table>
   </div>
@@ -220,16 +278,26 @@ export const Pager = ({
   const from = page * pageSize + 1
   const to = Math.min((page + 1) * pageSize, count)
   return (
-    <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-      <span>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+      <span className="tabular-nums">
         Showing {from}–{to} of {count}
       </span>
       <div className="flex gap-2">
-        <button className="btn-outline px-2 py-1" disabled={page === 0} onClick={() => onPage(page - 1)}>
-          Previous
+        <button
+          className="btn-outline btn-sm"
+          aria-label="Previous page"
+          disabled={page === 0}
+          onClick={() => onPage(page - 1)}
+        >
+          ← Previous
         </button>
-        <button className="btn-outline px-2 py-1" disabled={page === last} onClick={() => onPage(page + 1)}>
-          Next
+        <button
+          className="btn-outline btn-sm"
+          aria-label="Next page"
+          disabled={page === last}
+          onClick={() => onPage(page + 1)}
+        >
+          Next →
         </button>
       </div>
     </div>

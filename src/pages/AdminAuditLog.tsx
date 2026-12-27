@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAdminList } from '../lib/useAdminList'
 import { describeError, rpc } from '../lib/api'
-import { Badge, Card, Empty, ErrorNote, Pager, Table, dateTime } from '../components/ui'
+import { Badge, Card, dateTime, Empty, ErrorNote, LoadingBlock, PageHeader, Pager, Table } from '../components/ui'
 
 const PAGE_SIZE = 50
 
@@ -56,7 +56,10 @@ export default function AdminAuditLog() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Audit Log</h1>
+      <PageHeader
+        title="Audit Log"
+        subtitle="Every privileged action in the system, in the order it happened. Nothing here can be edited or deleted."
+      />
 
       <Card
         title="Recorded activity"
@@ -97,7 +100,7 @@ export default function AdminAuditLog() {
         </div>
 
         {list.loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <LoadingBlock label="Loading" />
         ) : list.rows.length === 0 ? (
           <Empty>
             No audit entries{filter ? ' for this action' : ''} yet. The log fills up as staff approve,

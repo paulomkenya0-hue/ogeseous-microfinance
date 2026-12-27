@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { describeError, rpc, rpcOne } from '../lib/api'
-import { Card, Empty, ErrorNote, Money, Table } from '../components/ui'
+import { Card, Empty, ErrorNote, LoadingBlock, Money, PageHeader, Table } from '../components/ui'
 import { downloadCsv } from '../lib/csv'
 
 type Stats = {
@@ -110,11 +110,14 @@ export default function AdminReports() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (loading) return <p className="py-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={4} label="Loading" />
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Reports</h1>
+      <PageHeader
+        title="Reports"
+        subtitle="Portfolio, arrears and disbursement figures for a period you choose, exportable as CSV."
+      />
       <ErrorNote error={error} onRetry={() => void load()} />
 
       {!stats ? (

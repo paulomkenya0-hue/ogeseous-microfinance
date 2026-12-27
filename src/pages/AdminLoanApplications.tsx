@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAdminList } from '../lib/useAdminList'
 import { useAuth } from '../auth/AuthContext'
-import { Badge, Card, Empty, ErrorNote, Money, Pager, STATUS_TONE, Table } from '../components/ui'
+import { Badge, Card, Empty, ErrorNote, Money, Pager, STATUS_TONE, Table, PageHeader } from '../components/ui'
 import {
   MANAGER_ACTION_STATUSES,
   LOAN_OFFICER_ACTION_STATUSES,
   ACCOUNTANT_TERMS_STATUSES,
   MANAGER_TERMS_STATUSES,
-  STATUS_LABEL,
   isOneOf,
   monthsLabel,
   purposeText as purpose,
+  statusLabel,
 } from '../lib/application'
 
 const PAGE_SIZE = 25
@@ -25,6 +25,9 @@ type Row = {
   purpose_other: string | null
   repayment_period_months: number | null
   status: string
+  // NULL on every application submitted before migration 042, which the label treats as "fall
+  // back to the plain status" rather than as a missing answer.
+  student_verification_status: string | null
   submitted_at: string | null
   action_required_note: string | null
 }
@@ -33,6 +36,11 @@ type Row = {
  * Statuses worth filtering by, in the order an application normally passes through them. The list
  * is deliberately a subset of the full status vocabulary: a filter for a status nobody can usefully
  * search for is just a longer dropdown.
+ *
+ * AWAITING_VERIFICATION is not a status — it is PENDING_MANAGER with the verification column
+ * outstanding, which is the one file the accountant will be blocked on. It gets its own entry
+ * because folding it into "With the manager" is exactly the ambiguity this stage was added to
+ * remove.
  */
 const FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'All statuses' },
@@ -40,6 +48,7 @@ const FILTERS: { value: string; label: string }[] = [
   { value: 'RETURNED_TO_LOAN_OFFICER', label: 'Returned to the loan officer' },
   { value: 'ACTION_REQUIRED', label: 'Action required from student' },
   { value: 'PENDING_MANAGER', label: 'With the manager' },
+  { value: 'AWAITING_VERIFICATION', label: 'Awaiting student verification' },
   { value: 'PENDING_ACCOUNTANT', label: 'With the accountant' },
   { value: 'RETURNED_TO_ACCOUNTANT', label: 'Terms returned to accountant' },
   { value: 'PENDING_TERMS_APPROVAL', label: 'Terms awaiting manager' },
@@ -50,6 +59,9 @@ const FILTERS: { value: string; label: string }[] = [
   { value: 'CLOSED', label: 'Closed' },
   { value: 'REJECTED', label: 'Rejected' },
 ]
+
+/** The pseudo-value above, named once so the query and the option list cannot drift apart. */
+const AWAITING_VERIFICATION = 'AWAITING_VERIFICATION'
 
 /**
  * The queue every stage of the workflow reads.
@@ -77,12 +89,21 @@ export default function AdminLoanApplications() {
       let q = supabase
         .from('loan_applications')
         .select(
-          'id,application_number,amount,purpose,purpose_other,repayment_period_months,status,submitted_at,action_required_note',
+          'id,application_number,amount,purpose,purpose_other,repayment_period_months,status,student_verification_status,submitted_at,action_required_note',
           { count: 'exact' },
         )
         .not('status', 'eq', 'DRAFT')
         .order('submitted_at', { ascending: false, nullsFirst: false })
-      if (status) q = q.eq('status', status)
+      if (status === AWAITING_VERIFICATION) {
+        // PENDING_MANAGER AND (no answer recorded yet OR explicitly waiting). Both branches of
+        // the OR are needed: every application submitted before migration 042 has a NULL column,
+        // and NULL must not hide a genuine file from this queue.
+        q = q
+          .eq('status', 'PENDING_MANAGER')
+          .or('student_verification_status.is.null,student_verification_status.eq.AWAITING')
+      } else if (status) {
+        q = q.eq('status', status)
+      }
       // An empty box must search for nothing rather than for "%%", which PostgREST reads as
       // "match every row" and quietly turns the filter off.
       if (search) q = q.ilike('application_number', `%${search}%`)
@@ -119,13 +140,16 @@ export default function AdminLoanApplications() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Loan Applications</h1>
+      <PageHeader
+        title="Loan Applications"
+        subtitle="Every submitted application, in the order it arrived. Open one to review it, forward it, decide it or disburse it — the file only ever moves from this list."
+      />
 
       <Card hint="A draft saved by a student is not shown here — it has not been submitted yet.">
         <ErrorNote error={list.error} onRetry={list.reload} />
 
         <form onSubmit={apply} className="mb-4 flex flex-wrap items-end gap-3">
-          <label className="text-sm font-medium">
+          <label className="label min-w-[13rem]">
             Application number
             <input
               className="input mt-1 font-mono"
@@ -135,7 +159,7 @@ export default function AdminLoanApplications() {
               autoComplete="off"
             />
           </label>
-          <label className="text-sm font-medium">
+          <label className="label min-w-[14rem]">
             Status
             <select
               className="input mt-1"
@@ -171,7 +195,11 @@ export default function AdminLoanApplications() {
         </form>
 
         {list.loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <div className="space-y-2" role="status" aria-label="Loading applications">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="skeleton h-9 w-full" />
+            ))}
+          </div>
         ) : list.rows.length === 0 ? (
           <Empty>
             {search || status
@@ -197,7 +225,7 @@ export default function AdminLoanApplications() {
                     <td className="py-2 pr-3 text-xs">{monthsLabel(r.repayment_period_months)}</td>
                     <td className="py-2 pr-3">
                       <Badge tone={STATUS_TONE[r.status] ?? 'slate'}>
-                        {STATUS_LABEL[r.status] ?? r.status}
+                        {statusLabel(r.status, r.student_verification_status)}
                       </Badge>
                       {r.action_required_note && r.status === 'ACTION_REQUIRED' && (
                         <p className="mt-1 max-w-xs text-xs text-amber-800">{r.action_required_note}</p>

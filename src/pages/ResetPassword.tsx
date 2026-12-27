@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/api'
+import { LoadingBlock } from '../components/ui'
 import { strongPw, PW_HINT, hasErrors, type Errors } from '../lib/validate'
 
 /**
@@ -45,7 +46,7 @@ export default function ResetPassword() {
     setTimeout(() => nav('/login', { replace: true }), 1200)
   }
 
-  if (loading) return <p className="p-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={3} label="Loading the page" />
 
   // No recovery session: the link is missing, expired, or was opened in a different browser.
   if (!session) {

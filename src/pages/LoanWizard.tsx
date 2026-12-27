@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc, rpcOne, tzs } from '../lib/api'
-import { Card, ErrorNote, ReadOnly, Row, Stepper, dateTime } from '../components/ui'
+import { Card, dateTime, ErrorNote, LoadingBlock, PageHeader, ReadOnly, Row, Stepper } from '../components/ui'
 import { hasErrors, type Errors } from '../lib/validate'
 import { site, universityName } from '../config/site'
 import { discardOwnObjects, openDocument, uploadApplicationDocument } from '../lib/storage'
@@ -18,9 +18,13 @@ import {
   PURPOSE_LABELS,
   STEP_LABELS,
   WIZARD_STEPS,
+  clampNida,
   missingDocuments,
   needsRegisterLookup,
   nextStep,
+  nidaCount,
+  nidaCounter,
+  nidaError,
   prevStep,
   purposeText,
   resumeStep,
@@ -235,13 +239,14 @@ export default function LoanWizard() {
   const [emRel, setEmRel] = useState('')
   const [emPhone, setEmPhone] = useState('')
 
-  // Step 4
+  // Step 4 — guarantor. There is no registration number here any more: migration 041 removed it,
+  // because a guarantor is not necessarily a student and cannot be assumed to have one. The
+  // historical value still lives on the draft and is still shown on the review step.
   const [gName, setGName] = useState('')
   const [gRel, setGRel] = useState('')
   const [gPhone, setGPhone] = useState('')
   const [gId, setGId] = useState('')
   const [gAddress, setGAddress] = useState('')
-  const [gReg, setGReg] = useState('')
 
   const [docBusy, setDocBusy] = useState<Record<string, string>>({})
 
@@ -282,7 +287,6 @@ export default function LoanWizard() {
       setGPhone(d.guarantor_phone ?? '')
       setGId(d.guarantor_national_id ?? '')
       setGAddress(d.guarantor_address ?? '')
-      setGReg(d.guarantor_registration_number ?? '')
     }
     setPhone(p.phone ?? '')
     setAddress(p.address ?? '')
@@ -433,9 +437,8 @@ export default function LoanWizard() {
           if (!(EDUCATION_LEVELS as readonly string[]).includes(edu.trim().toUpperCase())) {
             e.edu = 'Choose your highest level of education'
           }
-          if (digits(nida).length !== NIDA_DIGITS) {
-            e.nida = `Enter your ${NIDA_DIGITS}-digit National Identification Number (NIDA)`
-          }
+          const nidaProblem = nidaError(nida)
+          if (nidaProblem) e.nida = nidaProblem
         }
       }
       if (which === 'loan') {
@@ -467,7 +470,6 @@ export default function LoanWizard() {
         if (digits(gPhone).length < 9) e.gPhone = 'Enter a number we can reach them on'
         if (gId.trim().length < 5) e.gId = "Enter the guarantor's National ID number"
         if (gAddress.trim().length < 5) e.gAddress = "Enter the guarantor's address"
-        if (gReg.trim().length < 3) e.gReg = "Enter your guarantor's registration number"
       }
       if (which === 'documents' && missing.length > 0) {
         e.docs = `Please upload: ${missing.map((m) => APP_DOC_LABELS[m]).join(', ')}`
@@ -477,7 +479,7 @@ export default function LoanWizard() {
     [
       confirmed, edu, nida,
       amount, purpose, purposeOther, months, policy, phone, address, emName, emRel, emPhone,
-      guarantorRequired, gName, gRel, gPhone, gId, gAddress, gReg, missing,
+      guarantorRequired, gName, gRel, gPhone, gId, gAddress, missing,
     ],
   )
 
@@ -667,13 +669,15 @@ export default function LoanWizard() {
     if (hasErrors(e)) return
 
     setBusy('guarantor')
+    // Five arguments. save_application_guarantor() no longer takes a registration number:
+    // migration 041 dropped the six-argument form so the form and the database cannot disagree
+    // about what a guarantor is.
     const { error } = await supabase.rpc('save_application_guarantor', {
       p_full_name: gName.trim(),
       p_relationship: gRel.trim(),
       p_phone: gPhone.trim(),
       p_national_id: gId.trim(),
       p_address: gAddress.trim(),
-      p_registration_number: gReg.trim(),
     })
     setBusy(null)
     if (error) return setErr({ form: describeError(error) })
@@ -785,7 +789,7 @@ export default function LoanWizard() {
   // Render
   // -------------------------------------------------------------------------------------
 
-  if (loading) return <p className="p-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={5} label="Loading the page" />
 
   if (loadError) {
     return (
@@ -866,13 +870,10 @@ export default function LoanWizard() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold text-navy">Loan Application</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Six steps. Everything you enter is saved as you go, and Ogeeseous Microfinance Co. Ltd cannot see any of it
-          until you submit on the last step.
-        </p>
-      </header>
+      <PageHeader
+        title="Loan Application"
+        subtitle="Six steps. Everything you enter is saved as you go, and Ogeeseous Microfinance Co. Ltd cannot see any of it until you submit on the last step."
+      />
 
       <div className="card">
         <Stepper labels={STEP_LIST} current={step} onGo={(k) => go(k as WizardStep)} />
@@ -973,16 +974,41 @@ export default function LoanWizard() {
                 <Field
                   label="National Identification Number (NIDA)"
                   error={err.nida}
-                  hint="20 digits, as printed on your card. Hyphens and spaces are fine — they are removed before saving."
+                  hint="Digits only — exactly 20, as printed on your card. The counter shows how many you have entered, and the field will not accept a 21st digit."
                 >
-                  <input
-                    className="input mt-1"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={nida}
-                    placeholder="19981234-56789-01234-56"
-                    onChange={(e) => { setNida(e.target.value); setDirty(true); setErr({}) }}
-                  />
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      className="input font-mono"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-describedby="nida-counter"
+                      value={nida}
+                      placeholder="19981234567890123456"
+                      onChange={(e) => {
+                        // Digits only, first 20 only — enforced by clampNida rather than by a
+                        // maxLength attribute, because maxLength counts characters: a pasted
+                        // "19981234-56789-01234-56" is 23 characters of which 20 are digits, and
+                        // truncating it to 20 characters would silently drop the last four
+                        // digits. The 21st DIGIT never reaches state, so it can never be
+                        // submitted and never appears as "21/20".
+                        setNida(clampNida(e.target.value))
+                        setDirty(true)
+                        setErr({})
+                      }}
+                    />
+                    <span
+                      id="nida-counter"
+                      aria-live="polite"
+                      className={`shrink-0 rounded-md px-2 py-1 text-xs font-semibold tabular-nums ${
+                        nidaCount(nida) === NIDA_DIGITS
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {nidaCounter(nida)}
+                    </span>
+                  </div>
                 </Field>
               </div>
 
@@ -1228,23 +1254,6 @@ export default function LoanWizard() {
             <Field label="Guarantor address" error={err.gAddress}>
               <input className="input mt-1" value={gAddress} onChange={(e) => { setGAddress(e.target.value); setDirty(true) }} />
             </Field>
-            <Field
-              label="Guarantor registration number"
-              error={err.gReg}
-              hint={
-                guarantorRequired
-                  ? "The number their university gave them. Required together with the rest of the guarantor's details."
-                  : 'Optional while a guarantor is not being asked for.'
-              }
-            >
-              <input
-                className="input mt-1"
-                value={gReg}
-                autoComplete="off"
-                placeholder="HD/2021/00123"
-                onChange={(e) => { setGReg(e.target.value); setDirty(true) }}
-              />
-            </Field>
 
             <StepNav
               back={() => go(prevStep('guarantor') ?? 'student')}
@@ -1382,10 +1391,13 @@ export default function LoanWizard() {
                 {gName ? (
                   <>
                     {gName} ({gRel}) · {gPhone} · ID {gId} · {gAddress}
-                    {gReg && (
+                    {/* Historical only: migration 041 stopped asking for this. A draft that
+                        recorded one before then still shows it, so nothing on the review screen
+                        disappears simply because the field was retired. */}
+                    {draft?.guarantor_registration_number && (
                       <>
                         {' '}
-                        · Reg {gReg}
+                        · Reg {draft.guarantor_registration_number}
                       </>
                     )}
                   </>

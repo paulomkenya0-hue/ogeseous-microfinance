@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { describeError, rpc } from '../lib/api'
-import { Badge, ErrorNote, STATUS_TONE, dateTime } from '../components/ui'
-import { STATUS_EXPLAIN, STATUS_LABEL } from '../lib/application'
+import { Badge, dateTime, ErrorNote, PageHeader, STATUS_TONE } from '../components/ui'
+import { statusExplain, statusLabel } from '../lib/application'
 
 type Result = {
   application_number: string
   status: string
+  // Added by migration 042. Undefined against an older build of the RPC, which the label treats
+  // the same way the database treats NULL: fall back to the plain status.
+  student_verification_status?: string | null
   submitted_at: string | null
   updated_at: string
   masked_name: string
@@ -20,9 +23,10 @@ type Result = {
  * Two things are required: the application number AND the phone number on the account. A screenshot
  * carries neither of them on its own, so the page cannot be used to look up a stranger's loan.
  *
- * What comes back is deliberately thin — a status, two dates, initials and a count of documents
- * still outstanding. Not the amount, not the full name, not the registration number, not the
- * university, not the purpose, not the guarantor. The database enforces that, not this component:
+ * What comes back is deliberately thin — a status, two dates, initials, a count of documents
+ * still outstanding and the student-verification answer added by migration 042. Not the amount,
+ * not the full name, not the registration number, not the university, not the purpose, not the
+ * guarantor, not the NIDA number. The database enforces that, not this component:
  * track_application() returns exactly these columns and no others, so there is nothing here to
  * accidentally render later.
  */
@@ -74,7 +78,10 @@ export default function TrackPublic() {
 
   return (
     <div className="mx-auto max-w-xl px-4 py-12">
-      <h1 className="text-2xl font-bold text-navy">Track an application</h1>
+      <PageHeader
+        title="Track an application"
+        subtitle="Enter the application number and the phone number you applied with. Nothing else about the file is shown here."
+      />
       <p className="mt-1 text-sm text-slate-600">
         Enter your application number together with the phone number on your account. You do not need
         to be signed in.
@@ -130,11 +137,23 @@ export default function TrackPublic() {
         <div className="card mt-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-navy">{result.application_number}</h2>
-            <Badge tone={STATUS_TONE[result.status] ?? 'slate'}>{STATUS_LABEL[result.status] ?? result.status}</Badge>
+            <Badge
+              tone={
+                result.status === 'PENDING_MANAGER' &&
+                result.student_verification_status !== 'VERIFIED' &&
+                result.student_verification_status !== 'REJECTED'
+                  ? 'amber'
+                  : (STATUS_TONE[result.status] ?? 'slate')
+              }
+            >
+              {statusLabel(result.status, result.student_verification_status)}
+            </Badge>
           </div>
 
-          {STATUS_EXPLAIN[result.status] && (
-            <p className="text-sm text-slate-600">{STATUS_EXPLAIN[result.status]}</p>
+          {statusExplain(result.status, result.student_verification_status) && (
+            <p className="text-sm text-slate-600">
+              {statusExplain(result.status, result.student_verification_status)}
+            </p>
           )}
 
           <dl className="grid gap-2 text-sm sm:grid-cols-2">

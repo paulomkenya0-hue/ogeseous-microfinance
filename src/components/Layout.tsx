@@ -71,17 +71,21 @@ export default function Layout() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-20 border-b bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <Logo />
-          <nav className="hidden items-center gap-6 text-sm md:flex" aria-label="Main">
+          <nav className="hidden items-center gap-1 text-sm md:flex" aria-label="Main">
             {links.map(([to, l]) => (
               <NavLink
                 key={to}
                 to={to}
                 end
                 className={({ isActive }) =>
-                  isActive ? 'font-semibold text-brand' : 'text-slate-600 hover:text-navy'
+                  `relative rounded-md px-3 py-2 transition ${
+                    isActive
+                      ? 'font-semibold text-navy after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-navy'
+                  }`
                 }
               >
                 {l}
@@ -89,42 +93,49 @@ export default function Layout() {
             ))}
             {session ? (
               <>
-                <Link className="btn-blue" to={home}>
+                <Link className="btn-blue btn-sm ml-2" to={home}>
                   Dashboard
                 </Link>
-                <button className="btn-outline" onClick={() => void signOutAndGo()}>
+                <button className="btn-outline btn-sm" onClick={() => void signOutAndGo()}>
                   Sign out
                 </button>
               </>
             ) : (
               <>
-                <Link className="btn-outline" to="/login">
+                <Link className="btn-outline btn-sm ml-2" to="/login">
                   Login
                 </Link>
-                <Link className="btn-primary" to="/register">
+                <Link className="btn-primary btn-sm" to="/register">
                   Register
                 </Link>
               </>
             )}
           </nav>
           <button
-            className="rounded-lg p-2 md:hidden"
+            className="rounded-lg border border-slate-200 p-2 text-navy transition hover:bg-slate-50 md:hidden"
             aria-expanded={open}
-            aria-label="Toggle menu"
+            aria-controls="mobile-menu"
+            aria-label={open ? 'Close menu' : 'Open menu'}
             onClick={() => setOpen(!open)}
           >
-            {open ? '✕' : '☰'}
+            <span aria-hidden="true" className="text-lg leading-none">
+              {open ? '✕' : '☰'}
+            </span>
           </button>
         </div>
 
         {open && (
-          <nav className="space-y-1 border-t bg-white px-4 py-3 md:hidden" aria-label="Mobile">
+          <nav
+            id="mobile-menu"
+            className="space-y-1 border-t border-slate-200 bg-white px-4 py-3 md:hidden"
+            aria-label="Mobile"
+          >
             {links.map(([to, l]) => (
               <Link
                 key={to}
                 to={to}
                 onClick={close}
-                className="block rounded-lg px-3 py-3 text-slate-700 hover:bg-slate-100"
+                className="block rounded-lg px-3 py-3 text-slate-700 transition hover:bg-slate-100 hover:text-navy"
               >
                 {l}
               </Link>
@@ -158,25 +169,50 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      <footer className="bg-navy text-slate-200">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 md:grid-cols-2">
+      <footer className="border-t border-slate-200 bg-navy text-slate-200">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-3">
           <div>
             <Logo light />
-            <p className="mt-2 text-sm">{site.tagline}</p>
-            {contact.email && <p className="mt-1 text-sm">{contact.email}</p>}
-            {contact.phone && <p className="text-sm">{contact.phone}</p>}
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-slate-300">{site.tagline}</p>
           </div>
-          <ul className="grid grid-cols-2 gap-2 text-sm">
-            {footerLinks.map(([to, l]) => (
-              <li key={to}>
-                <Link className="hover:text-white" to={to}>
-                  {l}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="text-sm">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Contact
+            </p>
+            {contact.email && (
+              <p className="text-slate-300">
+                <a className="hover:text-white" href={`mailto:${contact.email}`}>
+                  {contact.email}
+                </a>
+              </p>
+            )}
+            {contact.phone && (
+              <p className="mt-1 text-slate-300">
+                <a className="hover:text-white" href={`tel:${contact.phone.replace(/\s/g, '')}`}>
+                  {contact.phone}
+                </a>
+              </p>
+            )}
+            {!contact.email && !contact.phone && (
+              <p className="text-slate-400">Contact details are being updated.</p>
+            )}
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Site
+            </p>
+            <ul className="grid grid-cols-2 gap-2 text-sm">
+              {footerLinks.map(([to, l]) => (
+                <li key={to}>
+                  <Link className="text-slate-300 hover:text-white" to={to}>
+                    {l}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <p className="border-t border-white/10 py-4 text-center text-xs">
+        <p className="border-t border-white/10 py-4 text-center text-xs text-slate-400">
           {site.copyright} · {site.developer}
         </p>
       </footer>

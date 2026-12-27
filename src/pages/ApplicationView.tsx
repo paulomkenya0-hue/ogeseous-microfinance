@@ -4,19 +4,21 @@ import QRCode from 'qrcode'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc, tzs } from '../lib/api'
-import { Badge, Card, ErrorNote, Money, Row, STATUS_TONE, dateTime } from '../components/ui'
+import { Badge, Card, dateTime, ErrorNote, LoadingBlock, Money, PageHeader, Row, STATUS_TONE } from '../components/ui'
 import { universityName, site } from '../config/site'
 import { openDocument } from '../lib/storage'
 import {
   APP_DOC_LABELS,
   EDUCATION_LABELS,
-  STATUS_EXPLAIN,
   STATUS_LABEL,
   TERMS_STATUS_LABEL,
   monthsLabel,
   purposeText,
+  statusExplain,
+  statusLabel,
   type AppDocType,
 } from '../lib/application'
+import { verificationState } from '../lib/workflow'
 
 type App = {
   id: string
@@ -49,6 +51,9 @@ type App = {
   programme: string | null
   year_of_study: string | null
   verification_method: string | null
+  // Migration 042. NULL on every application submitted before it, and never an error: the
+  // reader falls back to the profile's own status, exactly as the database does.
+  student_verification_status: string | null
 }
 type Profile = {
   full_name: string
@@ -56,6 +61,9 @@ type Profile = {
   registration_number: string | null
   phone: string | null
   address: string | null
+  // The student's own account status. Readable by the student, and what tells this page whether
+  // the RUCU register matched them or a manager still has to look.
+  verification_status: string | null
 }
 type DocRow = { doc_type: string; storage_path: string; uploaded_at: string }
 type HistoryRow = {
@@ -114,6 +122,20 @@ export default function ApplicationView() {
   const [docBusy, setDocBusy] = useState('')
   const [resubmitting, setResubmitting] = useState(false)
 
+  /**
+   * The student's verification answer, derived exactly the way the database derives it
+   * (migration 042, student_verification_state): a refusal on this application wins, then the
+   * profile's own status, then "nobody has looked yet".
+   *
+   * It exists so the student is told "Awaiting student verification" rather than the generic
+   * "with the manager" — the second one reads as if nothing in particular is outstanding, and
+   * this is the stage their application is actually sitting on.
+   */
+  const verificationNow = verificationState({
+    applicationVerification: app?.student_verification_status ?? null,
+    profileVerified: profile?.verification_status === 'VERIFIED',
+  })
+
   const load = useCallback(async () => {
     if (!session) return
     setLoading(true)
@@ -129,7 +151,7 @@ export default function ApplicationView() {
           .limit(1),
         supabase
           .from('student_profiles')
-          .select('full_name,university,registration_number,phone,address')
+          .select('full_name,university,registration_number,phone,address,verification_status')
           .eq('user_id', uid)
           .single(),
       ])
@@ -350,12 +372,14 @@ export default function ApplicationView() {
         row('Relationship', app.guarantor_relationship)
         row('Phone', app.guarantor_phone)
         row('National ID', app.guarantor_national_id)
-        row('Registration no.', app.guarantor_registration_number)
+        // Migration 041 stopped asking for this. A guarantor block that recorded one still shows
+        // it on the certificate; one that did not shows nothing rather than an empty row.
+        if (app.guarantor_registration_number) row('Registration no.', app.guarantor_registration_number)
       }
 
       y += 4
       heading('Status')
-      row('Status', STATUS_LABEL[app.status] ?? app.status)
+      row('Status', statusLabel(app.status, verificationNow))
       row('Submitted', app.submitted_at ? new Date(app.submitted_at).toLocaleString() : '—')
       row('Last updated', new Date(app.updated_at).toLocaleString())
 
@@ -378,7 +402,7 @@ export default function ApplicationView() {
     }
   }
 
-  if (loading) return <p className="p-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={5} label="Loading the page" />
   if (error && !app) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16 text-center">
@@ -412,12 +436,14 @@ export default function ApplicationView() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold text-navy">Your Loan Application</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {draft ? 'This is a draft. Nothing has been sent to Ogeeseous Microfinance Co. Ltd yet.' : 'Everything Ogeeseous Microfinance Co. Ltd currently holds about this application.'}
-        </p>
-      </header>
+      <PageHeader
+        title="Your Loan Application"
+        subtitle={
+          draft
+            ? 'This is a draft. Nothing has been sent to Ogeeseous Microfinance Co. Ltd yet.'
+            : 'Everything Ogeeseous Microfinance Co. Ltd currently holds about this application.'
+        }
+      />
 
       {error && <ErrorNote error={error} onRetry={() => void load()} />}
       {notice && (
@@ -432,7 +458,7 @@ export default function ApplicationView() {
           <p className="font-mono text-2xl font-bold text-navy">{app.application_number}</p>
           <p className="mt-2 text-sm text-green-900">
             Status:{' '}
-            <span className="font-semibold">{STATUS_LABEL[app.status] ?? app.status}</span>
+            <span className="font-semibold">{statusLabel(app.status, verificationNow)}</span>
           </p>
           <p className="mt-1 text-xs text-green-900">
             Keep this number. Together with the phone number on your account it lets you track this
@@ -457,10 +483,40 @@ export default function ApplicationView() {
 
       <Card
         title="Status"
-        actions={<Badge tone={STATUS_TONE[app.status] ?? 'slate'}>{STATUS_LABEL[app.status] ?? app.status}</Badge>}
+        actions={
+          <Badge
+            tone={
+              app.status === 'PENDING_MANAGER' && verificationNow === 'AWAITING'
+                ? 'amber'
+                : (STATUS_TONE[app.status] ?? 'slate')
+            }
+          >
+            {statusLabel(app.status, verificationNow)}
+          </Badge>
+        }
       >
-        {STATUS_EXPLAIN[app.status] && (
-          <p className="text-sm text-slate-600">{STATUS_EXPLAIN[app.status]}</p>
+        {statusExplain(app.status, verificationNow) && (
+          <p className="text-sm text-slate-600">{statusExplain(app.status, verificationNow)}</p>
+        )}
+        {/* The verification stage gets its own line whenever it is the thing outstanding, so a
+            student is never left guessing whether their file is with the manager for a credit
+            decision or simply for the identity check that has to come first. */}
+        {app.status === 'PENDING_MANAGER' && (
+          <p
+            className={`mt-2 rounded-lg p-3 text-sm ${
+              verificationNow === 'VERIFIED'
+                ? 'bg-green-50 text-green-900'
+                : verificationNow === 'REJECTED'
+                  ? 'bg-red-50 text-red-800'
+                  : 'bg-amber-50 text-amber-900'
+            }`}
+          >
+            {verificationNow === 'VERIFIED'
+              ? 'Your identity has been verified. The application is now with the manager for the credit decision.'
+              : verificationNow === 'REJECTED'
+                ? 'A manager could not verify your identity. See the note below — no further action can be taken until this is resolved.'
+                : 'Awaiting student verification: a manager must check your identity and supporting documents before the application can go any further.'}
+          </p>
         )}
         <dl className="mt-3">
           <Row label="Submitted">{app.submitted_at ? dateTime(app.submitted_at) : 'Not submitted yet'}</Row>

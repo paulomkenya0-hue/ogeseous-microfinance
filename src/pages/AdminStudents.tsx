@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Papa from 'papaparse'
 import { supabase } from '../lib/supabase'
 import { useAdminList } from '../lib/useAdminList'
 import { describeError } from '../lib/api'
-import { Badge, Card, Empty, ErrorNote, Pager, STATUS_TONE, Table, askReason } from '../components/ui'
+import { askReason, Badge, Card, Empty, ErrorNote, LoadingBlock, PageHeader, Pager, STATUS_TONE, Table } from '../components/ui'
 import { universityName } from '../config/site'
 
 const PAGE_SIZE = 25
@@ -18,6 +19,23 @@ type Req = {
   status: string
   created_at: string
   rejection_reason: string | null
+}
+
+/**
+ * One student account and its own verification answer.
+ *
+ * Read directly from student_profiles rather than through an RPC: is_admin() = MANAGER /
+ * SUPER_ADMIN can read the table, and this page is only reachable by those two roles. The
+ * columns are the ones the workflow writes — never the NIDA number or the address, which a
+ * manager does not need to see to know whether a student has been verified.
+ */
+type ProfileRow = {
+  user_id: string
+  full_name: string
+  university: string | null
+  registration_number: string | null
+  verification_status: string
+  verified_at: string | null
 }
 
 export default function AdminStudents() {
@@ -35,6 +53,42 @@ export default function AdminStudents() {
         .range(from, to),
     PAGE_SIZE,
   )
+
+  // The verification answer itself, so a manager can see at a glance who has been confirmed and
+  // who has not, without opening an application. Loaded once: the list is small, and a search
+  // box over a server-side page would hide rows the manager is looking for.
+  const [profiles, setProfiles] = useState<ProfileRow[] | null>(null)
+  const [profilesError, setProfilesError] = useState('')
+  const [profileQuery, setProfileQuery] = useState('')
+
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      const { data, error } = await supabase
+        .from('student_profiles')
+        .select(
+          'user_id,full_name,university,registration_number,verification_status,verified_at',
+        )
+        .order('full_name')
+        .limit(500)
+      if (!active) return
+      if (error) setProfilesError(describeError(error))
+      else setProfiles((data ?? []) as ProfileRow[])
+    })()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const matchingProfiles = (profiles ?? []).filter((p) => {
+    const q = profileQuery.trim().toLowerCase()
+    if (!q) return true
+    return (
+      p.full_name.toLowerCase().includes(q) ||
+      (p.registration_number ?? '').toLowerCase().includes(q) ||
+      universityName(p.university).toLowerCase().includes(q)
+    )
+  })
 
   const review = async (id: string, decision: 'VERIFIED' | 'REJECTED') => {
     setActionError('')
@@ -122,7 +176,66 @@ export default function AdminStudents() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Students</h1>
+      <PageHeader
+        title="Students"
+        subtitle="The RUCU register, every student account and its verification answer. Verification is confirmed either automatically by a register match or by a manager on an application — never by the student themselves."
+      />
+
+      <Card
+        title="Verification status"
+        hint="A manager's decision on an application is recorded here. Applications still waiting for that decision are on the dashboard."
+        actions={
+          <Link className="btn-outline btn-sm" to="/admin">
+            Verification queue
+          </Link>
+        }
+      >
+        <ErrorNote error={profilesError} onRetry={() => setProfilesError('')} />
+
+        <input
+          className="input mb-3 max-w-sm"
+          placeholder="Search by name, registration number or university"
+          value={profileQuery}
+          onChange={(e) => setProfileQuery(e.target.value)}
+          autoComplete="off"
+        />
+
+        {profiles === null ? (
+          <div className="space-y-2" role="status" aria-label="Loading students">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skeleton h-9 w-full" />
+            ))}
+          </div>
+        ) : matchingProfiles.length === 0 ? (
+          <Empty>No student matches that search.</Empty>
+        ) : (
+          <>
+            <Table head={['Student', 'University', 'Reg no.', 'Verified', 'When']}>
+              {matchingProfiles.map((p) => (
+                <tr key={p.user_id} className="border-b last:border-0">
+                  <td className="py-2 pr-3 font-medium text-navy">{p.full_name}</td>
+                  <td className="py-2 pr-3">{universityName(p.university)}</td>
+                  <td className="py-2 pr-3 font-mono text-xs">{p.registration_number ?? '—'}</td>
+                  <td className="py-2 pr-3">
+                    <Badge tone={STATUS_TONE[p.verification_status] ?? 'slate'}>
+                      {p.verification_status === 'VERIFIED'
+                        ? 'Verified'
+                        : p.verification_status.replace(/_/g, ' ').toLowerCase()}
+                    </Badge>
+                  </td>
+                  <td className="py-2 pr-3 text-xs text-slate-500">
+                    {p.verified_at ? new Date(p.verified_at).toLocaleDateString() : '—'}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+            <p className="mt-3 text-xs text-slate-500">
+              Showing {matchingProfiles.length} of {profiles.length} student
+              {profiles.length === 1 ? '' : 's'}.
+            </p>
+          </>
+        )}
+      </Card>
 
       <Card
         title="RUCU student register"
@@ -151,7 +264,7 @@ export default function AdminStudents() {
         <ErrorNote error={list.error || actionError} onRetry={list.reload} />
 
         {list.loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <LoadingBlock label="Loading" />
         ) : list.rows.length === 0 ? (
           <Empty>No verification requests yet.</Empty>
         ) : (
@@ -185,7 +298,7 @@ export default function AdminStudents() {
                           Approve
                         </button>
                         <button
-                          className="btn border border-red-300 px-3 py-1 text-xs text-red-700"
+                          className="btn-danger btn-sm"
                           disabled={busyId === r.id}
                           onClick={() => void review(r.id, 'REJECTED')}
                         >

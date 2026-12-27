@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc, rpcOne } from '../lib/api'
-import { Card, ErrorNote, Money } from '../components/ui'
+import { Card, dateTime, ErrorNote, LoadingBlock, Money, PageHeader } from '../components/ui'
+import { universityName } from '../config/site'
 
 type Stats = {
   total_students: number
@@ -22,6 +23,26 @@ type Stats = {
 type Arrear = { loan_id: string; outstanding: number; days_overdue: number; installments_missed: number }
 
 /**
+ * One application waiting for a manager to decide the student's identity — migration 042's
+ * list_applications_awaiting_verification(), which is a purpose-built reader rather than a raw
+ * table scan from this page: it filters to what a manager can act on and returns the student's
+ * name, which RLS would not let this page select on its own.
+ */
+type Awaiting = {
+  application_id: string
+  application_number: string | null
+  amount: number | null
+  purpose: string | null
+  status: string
+  submitted_at: string | null
+  student_full_name: string | null
+  university: string | null
+  verification_method: string | null
+  student_confirmed_at: string | null
+  verification_state: string
+}
+
+/**
  * Replaces the "Coming in next development phase" card that /admin showed.
  *
  * Each block is fetched independently and each can legitimately be unavailable: get_dashboard_stats
@@ -33,6 +54,7 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [arrears, setArrears] = useState<Arrear[] | null>(null)
   const [pendingVerify, setPendingVerify] = useState<number | null>(null)
+  const [awaiting, setAwaiting] = useState<Awaiting[] | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -55,6 +77,9 @@ export default function AdminDashboard() {
         canSeeFinancials ? rpcOne<Stats>('get_dashboard_stats') : Promise.resolve(null),
         canSeeArrears ? rpc<Arrear>('list_arrears') : Promise.resolve(null),
         canSeeVerification
+          ? rpc<Awaiting>('list_applications_awaiting_verification', { p_limit: 25 })
+          : Promise.resolve(null),
+        canSeeVerification
           ? supabase
               .from('verification_requests')
               .select('id', { count: 'exact', head: true })
@@ -70,7 +95,7 @@ export default function AdminDashboard() {
 
       const problems: string[] = []
 
-      const [statsResult, arrearsResult, verifyResult] = settled
+      const [statsResult, arrearsResult, queueResult, verifyResult] = settled
 
       if (statsResult.status === 'rejected') {
         problems.push(describeError(statsResult.reason))
@@ -82,6 +107,12 @@ export default function AdminDashboard() {
         problems.push(describeError(arrearsResult.reason))
       } else if (arrearsResult.value) {
         setArrears(arrearsResult.value)
+      }
+
+      if (queueResult.status === 'rejected') {
+        problems.push(describeError(queueResult.reason))
+      } else if (queueResult.value) {
+        setAwaiting(queueResult.value)
       }
 
       if (verifyResult.status === 'rejected') {
@@ -102,7 +133,7 @@ export default function AdminDashboard() {
     }
   }, [role])
 
-  if (loading) return <p className="py-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={4} label="Loading" />
 
   const overdueTotal = arrears?.reduce((s, a) => s + Number(a.outstanding), 0) ?? 0
   const worstDays = arrears?.reduce((m, a) => Math.max(m, Number(a.days_overdue)), 0) ?? 0
@@ -142,9 +173,57 @@ export default function AdminDashboard() {
     })
   }
 
+  if (awaiting !== null) {
+    blocks.push({
+      heading: 'Awaiting student verification',
+      children:
+        awaiting.length === 0 ? (
+          <p className="text-sm text-slate-600">
+            Every application sitting with the manager has had its student verified. Nothing is
+            waiting in this queue.
+          </p>
+        ) : (
+          <>
+            <p className="mb-3 text-sm text-slate-600">
+              <b>{awaiting.length}</b> application{awaiting.length === 1 ? '' : 's'} cannot go any
+              further until a manager records a verification decision for the student. The
+              accountant is blocked on every one of them.
+            </p>
+            <ul className="space-y-2">
+              {awaiting.map((a) => (
+                <li
+                  key={a.application_id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3"
+                >
+                  <div>
+                    <p className="font-medium text-navy">
+                      {a.student_full_name ?? 'Unknown student'}
+                      {a.application_number ? ` · ${a.application_number}` : ''}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {a.university ? `${universityName(a.university)} · ` : ''}
+                      submitted {a.submitted_at ? dateTime(a.submitted_at) : 'not yet'}
+                      {a.verification_method ? ` · ${a.verification_method}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Money value={a.amount} />
+                    {/* A plain href would be origin-rooted and 404 on a sub-path deploy. */}
+                    <Link className="btn-outline px-3 py-1 text-xs" to={`/admin/applications/${a.application_id}`}>
+                      Review student
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ),
+    })
+  }
+
   if (pendingVerify !== null) {
     blocks.push({
-      heading: 'Verification queue',
+      heading: 'Legacy verification requests',
       children: (
         <p className="text-sm text-slate-700">
           <b>{pendingVerify}</b> student verification request{pendingVerify === 1 ? '' : 's'} awaiting review.{' '}
@@ -163,7 +242,14 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Dashboard</h1>
+      <PageHeader
+        title="Dashboard"
+        subtitle={
+          role === 'MANAGER' || role === 'SUPER_ADMIN'
+            ? 'The portfolio, what is in arrears, and every application waiting on you — including the students nobody has verified yet.'
+            : 'The portfolio and what needs your attention today.'
+        }
+      />
       <ErrorNote error={error} />
       {blocks.map((b) => (
         <Card key={b.heading} title={b.heading}>

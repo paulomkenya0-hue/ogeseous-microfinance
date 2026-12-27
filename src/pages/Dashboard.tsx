@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, tzs } from '../lib/api'
-import { Badge, Card, ErrorNote, Money, STATUS_TONE, dateTime } from '../components/ui'
-import { NOT_APPLIED, STATUS_EXPLAIN, STATUS_LABEL, purposeText } from '../lib/application'
+import { Badge, Card, dateTime, ErrorNote, LoadingBlock, Money, PageHeader, STATUS_TONE } from '../components/ui'
+import { NOT_APPLIED, STATUS_EXPLAIN, purposeText, statusExplain, statusLabel } from '../lib/application'
+import { verificationState } from '../lib/workflow'
 
 type Profile = {
   full_name: string
@@ -12,12 +13,18 @@ type Profile = {
   programme: string | null
   year_of_study: string | null
   registration_number: string | null
+  // The student's own verification answer, read from their own profile. It is what tells this
+  // page whether a manager has already confirmed their identity or whether that is what the
+  // application is waiting for.
+  verification_status: string | null
 }
 type Account = { status: string }
 type Application = {
   id: string
   application_number: string | null
   status: string
+  // Migration 042. NULL on applications submitted before it, never an error.
+  student_verification_status: string | null
   amount: number | null
   purpose: string | null
   purpose_other: string | null
@@ -132,6 +139,16 @@ export default function Dashboard() {
   const [resubmitting, setResubmitting] = useState(false)
   const [actionError, setActionError] = useState('')
 
+  /**
+   * Derived the way the database derives it (migration 042). A refusal on this application wins,
+   * then the profile's own status, then "nobody has looked yet" — so a student whose RUCU record
+   * matched is never told they are waiting for a verification that already happened.
+   */
+  const verificationNow = verificationState({
+    applicationVerification: application?.student_verification_status ?? null,
+    profileVerified: profile?.verification_status === 'VERIFIED',
+  })
+
   const load = useCallback(async () => {
     if (!session) return
     setLoading(true)
@@ -141,14 +158,14 @@ export default function Dashboard() {
       const [p, u, a, l] = await Promise.all([
         supabase
           .from('student_profiles')
-          .select('full_name,university,programme,year_of_study,registration_number')
+          .select('full_name,university,programme,year_of_study,registration_number,verification_status')
           .eq('user_id', uid)
           .single(),
         supabase.from('users').select('status').eq('id', uid).maybeSingle(),
         supabase
           .from('loan_applications')
           .select(
-            'id,application_number,status,amount,purpose,purpose_other,repayment_period_months,submitted_at,updated_at,review_notes,action_required_note',
+            'id,application_number,status,student_verification_status,amount,purpose,purpose_other,repayment_period_months,submitted_at,updated_at,review_notes,action_required_note',
           )
           .eq('user_id', uid)
           .order('created_at', { ascending: false })
@@ -200,7 +217,7 @@ export default function Dashboard() {
     await load()
   }
 
-  if (loading) return <p className="p-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={5} label="Loading the page" />
   if (error && !profile) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16 text-center">
@@ -226,20 +243,20 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-4 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-navy">
-            Welcome{profile.full_name ? `, ${profile.full_name}` : ''}
-          </h1>
-          <p className="text-sm text-slate-600">{session?.user.email}</p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Student account status</p>
-          <Badge tone={account?.status === 'ACTIVE' ? 'green' : 'red'}>
-            {account?.status === 'ACTIVE' ? 'Active' : account?.status ?? 'Unknown'}
-          </Badge>
-        </div>
-      </header>
+      <PageHeader
+        title={`Welcome${profile.full_name ? `, ${profile.full_name}` : ''}`}
+        subtitle={session?.user.email}
+        actions={
+          <div className="flex items-center gap-2">
+            <span className="text-xs uppercase tracking-wide text-slate-500">
+              Student account
+            </span>
+            <Badge tone={account?.status === 'ACTIVE' ? 'green' : 'red'}>
+              {account?.status === 'ACTIVE' ? 'Active' : account?.status ?? 'Unknown'}
+            </Badge>
+          </div>
+        }
+      />
 
       {error && <ErrorNote error={error} onRetry={() => void load()} />}
       {actionError && <ErrorNote error={actionError} />}
@@ -273,10 +290,18 @@ export default function Dashboard() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={STATUS_TONE[status] ?? 'slate'}>{STATUS_LABEL[status] ?? status}</Badge>
+              <Badge
+                tone={
+                  status === 'PENDING_MANAGER' && verificationNow === 'AWAITING'
+                    ? 'amber'
+                    : (STATUS_TONE[status] ?? 'slate')
+                }
+              >
+                {statusLabel(status, verificationNow)}
+              </Badge>
               {isDraft && <span className="text-xs text-slate-500">Not submitted yet</span>}
             </div>
-            <p className="mt-2 text-sm text-slate-600">{STATUS_EXPLAIN[status]}</p>
+            <p className="mt-2 text-sm text-slate-600">{statusExplain(status, verificationNow)}</p>
 
             <dl className="mt-4 grid gap-3 sm:grid-cols-3">
               <div>
@@ -392,7 +417,9 @@ export default function Dashboard() {
                 <div key={item.id} className="rounded-lg border border-slate-200 p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-navy">{item.application_number ?? 'Draft application'}</span>
-                    <Badge tone={STATUS_TONE[item.status] ?? 'slate'}>{STATUS_LABEL[item.status] ?? item.status}</Badge>
+                    <Badge tone={STATUS_TONE[item.status] ?? 'slate'}>
+                      {statusLabel(item.status, item.student_verification_status)}
+                    </Badge>
                   </div>
                   <p className="mt-1 text-slate-600">Requested: {tzs(Number(item.amount ?? 0))} · {item.submitted_at ? dateTime(item.submitted_at) : 'Not submitted'}</p>
                   {related && (

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   APP_DOC_HINTS,
   APP_DOC_LABELS,
+  clampNida,
   contactStepDone,
   DECLARABLE_UNIVERSITIES,
   documentsStepDone,
@@ -9,6 +10,7 @@ import {
   EDUCATION_LEVELS,
   guarantorStepDone,
   identityStepDone,
+  isAwaitingStudentVerification,
   isEditable,
   isOneOf,
   loanStepDone,
@@ -18,10 +20,15 @@ import {
   NIDA_DIGITS,
   needsRegisterLookup,
   nextStep,
+  nidaCount,
+  nidaCounter,
+  nidaError,
   prevStep,
   PROGRESS_ITEMS,
   purposeText,
   resumeStep,
+  statusExplain,
+  statusLabel,
   stepNumber,
   WIZARD_STEPS,
   type DraftFacts,
@@ -253,9 +260,15 @@ describe('per-step completeness', () => {
     const incomplete = { ...FULL, guarantor_national_id: null }
     expect(guarantorStepDone(incomplete, true)).toBe(false)
     expect(guarantorStepDone(incomplete, false)).toBe(true)
-    // The registration number joined the block in 037 and is required with the rest of it.
-    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: null }, true)).toBe(false)
-    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: null }, false)).toBe(true)
+    // A guarantor is not necessarily a student, so the registration number is no longer part of
+    // this: migration 041 removed it from the form, from save_application_guarantor() and from
+    // submit validation. The historical column is still on the draft and still shown on the
+    // review step; it is simply no longer a condition of anything.
+    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: null }, true)).toBe(true)
+    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: 'HD/2021/00123' }, true)).toBe(
+      true,
+    )
+    expect(guarantorStepDone({ ...FULL, guarantor_full_name: null }, true)).toBe(false)
   })
 })
 
@@ -372,9 +385,12 @@ describe('the four document types are unchanged', () => {
   it('describes each one precisely enough to upload the right thing', () => {
     expect(APP_DOC_LABELS.STUDENT_ID).toBe('Student ID')
     expect(APP_DOC_LABELS.NATIONAL_ID).toBe('National ID (NIDA)')
-    // The hint points back at the step the number came from, and at the guarantor's number.
+    // The hint points back at the step the number came from, and at the guarantor's own details.
+    // Migration 041 removed the guarantor registration number, so the hint now identifies the
+    // guarantor by name and phone instead of by a number that is no longer collected.
     expect(APP_DOC_HINTS.NATIONAL_ID).toContain('step 1')
-    expect(APP_DOC_HINTS.GUARANTOR_ID).toContain('registration number')
+    expect(APP_DOC_HINTS.GUARANTOR_ID).toContain('full name')
+    expect(APP_DOC_HINTS.GUARANTOR_ID).not.toContain('registration number')
     expect(APP_DOC_HINTS.OTHER).toContain('Optional')
   })
 })
@@ -437,5 +453,82 @@ describe('maskInitials', () => {
 
   it('does not leak a name for single-word names either', () => {
     expect(maskInitials('Mwakasege')).toBe('M')
+  })
+})
+// ---------------------------------------------------------------------------------------
+// Migration 041: the NIDA number is exactly twenty digits, counted as digits.
+// ---------------------------------------------------------------------------------------
+describe('NIDA is exactly twenty digits', () => {
+  it('counts digits rather than characters, so formatting is not a defect', () => {
+    expect(nidaCount('19981234567890123456')).toBe(20)
+    expect(nidaCount('19981234-56789-01234-56')).toBe(20)
+    expect(nidaCount('1998 1234 5678 9012 3456')).toBe(20)
+    expect(nidaCount('')).toBe(0)
+    expect(nidaCount(null)).toBe(0)
+  })
+
+  it('accepts a complete number and refuses anything else', () => {
+    expect(nidaError('19981234567890123456')).toBeNull()
+    // Nineteen and twenty-one are both wrong, and each says how far off it is rather than
+    // printing one vague "invalid" that tells the student nothing about what to fix.
+    expect(nidaError('1998123456789012345')).toContain('19')
+    expect(nidaError('199812345678901234567')).toContain('21')
+    expect(nidaError('')).toContain('20')
+    expect(nidaError(null)).toContain('20')
+    // Letters are not digits: twenty of them is still not a NIDA number.
+    expect(nidaError('ABCDEFGHIJKLMNOPQRST')).not.toBeNull()
+  })
+
+  it('renders the counter the field shows', () => {
+    expect(nidaCounter('19981234567890123')).toBe('17/20')
+    expect(nidaCounter('19981234567890123456')).toBe('20/20')
+    // The counter never reports a state the input cannot be in.
+    expect(nidaCounter('199812345678901234567890')).toBe('20/20')
+  })
+
+  it('drops a 21st digit at the field rather than after it', () => {
+    expect(clampNida('199812345678901234567')).toBe('19981234567890123456')
+    // Non-digits are removed as they are typed, so what is stored is what was counted.
+    expect(clampNida('1998-1234 5678')).toBe('199812345678')
+    // A leading zero survives: this is an identifier, not a number.
+    expect(clampNida('00123456789012345678')).toBe('00123456789012345678')
+  })
+
+  it('makes the identity step depend on the same rule', () => {
+    expect(identityStepDone({ ...FULL, nida_number: '19981234567890123456' })).toBe(true)
+    expect(identityStepDone({ ...FULL, nida_number: '1998123456789012345' })).toBe(false)
+    expect(identityStepDone({ ...FULL, nida_number: '199812345678901234567' })).toBe(false)
+    expect(identityStepDone({ ...FULL, nida_number: null })).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------------------
+// Migration 042: the exact status the student and the accountant are shown.
+// ---------------------------------------------------------------------------------------
+describe('the status says what is actually outstanding', () => {
+  it('names the verification stage instead of a generic pending', () => {
+    expect(statusLabel('PENDING_MANAGER', 'AWAITING')).toBe('Awaiting student verification')
+    expect(statusLabel('PENDING_MANAGER', null)).toBe('Awaiting student verification')
+    expect(statusLabel('PENDING_MANAGER', 'VERIFIED')).toBe('With the manager')
+    // Nothing else is rewritten: an officer's own status keeps the label it has always had.
+    expect(statusLabel('PENDING_LOAN_OFFICER', 'AWAITING')).toBe('With the loan officer')
+    expect(statusLabel('TERMS_ACCEPTED', null)).toBe('Terms accepted — ready to disburse')
+    expect(statusLabel('SOMETHING_NEW', null)).toBe('SOMETHING_NEW')
+  })
+
+  it('explains the stage in words a student can act on', () => {
+    expect(statusExplain('PENDING_MANAGER', 'AWAITING')).toContain('manager must now check')
+    expect(statusExplain('PENDING_MANAGER', 'VERIFIED')).toContain('next approval stage')
+    expect(statusExplain('PENDING_MANAGER', 'REJECTED')).toContain('refused to verify')
+    expect(statusExplain('PENDING_LOAN_OFFICER', 'AWAITING')).not.toContain('verify')
+  })
+
+  it('treats only PENDING_MANAGER with an unanswered verification as waiting', () => {
+    expect(isAwaitingStudentVerification('PENDING_MANAGER', 'AWAITING')).toBe(true)
+    expect(isAwaitingStudentVerification('PENDING_MANAGER', null)).toBe(true)
+    expect(isAwaitingStudentVerification('PENDING_MANAGER', 'VERIFIED')).toBe(false)
+    expect(isAwaitingStudentVerification('PENDING_MANAGER', 'REJECTED')).toBe(false)
+    expect(isAwaitingStudentVerification('PENDING_ACCOUNTANT', 'AWAITING')).toBe(false)
+    expect(isAwaitingStudentVerification('DRAFT', null)).toBe(false)
   })
 })

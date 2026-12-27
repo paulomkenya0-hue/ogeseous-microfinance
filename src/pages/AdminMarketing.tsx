@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc } from '../lib/api'
-import { Badge, Card, Empty, ErrorNote, Table } from '../components/ui'
+import { Badge, Card, Empty, ErrorNote, LoadingBlock, PageHeader, Table } from '../components/ui'
 import { site } from '../config/site'
 
 type Stat = {
@@ -78,9 +78,14 @@ export default function AdminMarketing() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">
-        Marketing{isAdmin ? '' : ' — My Referral Code'}
-      </h1>
+      <PageHeader
+        title={isAdmin ? 'Marketing' : 'Marketing — My Referral Code'}
+        subtitle={
+          isAdmin
+            ? 'Recruitment officers, the codes they give out, and how many applications each code has brought in.'
+            : 'The code you give to students, and how many applications it has brought in.'
+        }
+      />
 
       {/* Was being set after a successful create but never rendered, so an admin who created an
           officer was told nothing at all. */}
@@ -135,7 +140,7 @@ export default function AdminMarketing() {
       <Card title={isAdmin ? 'Referral performance — all officers' : 'Your performance'}>
         <ErrorNote error={error} onRetry={() => void load()} />
         {loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <LoadingBlock label="Loading" />
         ) : stats.length === 0 ? (
           <Empty>No marketing officers yet.</Empty>
         ) : (

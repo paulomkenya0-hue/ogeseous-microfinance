@@ -4,18 +4,7 @@ import { useAdminList } from '../lib/useAdminList'
 import { describeError, rpc, rpcOne, tzs } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
 import { openPaymentProof, uploadPaymentProof } from '../lib/storage'
-import {
-  Badge,
-  Card,
-  Empty,
-  ErrorNote,
-  Money,
-  STATUS_TONE,
-  Table,
-  askReason,
-  confirmAction,
-  dateTime,
-} from '../components/ui'
+import { askReason, Badge, Card, confirmAction, dateTime, Empty, ErrorNote, LoadingBlock, Money, PageHeader, STATUS_TONE, Table } from '../components/ui'
 import { REPAYMENT_STATUS_LABEL } from '../lib/application'
 
 type Loan = {
@@ -395,7 +384,10 @@ export default function AdminRepayments() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Repayments</h1>
+      <PageHeader
+        title="Repayments"
+        subtitle="Payments received against active loans, and the instalments still expected."
+      />
 
       <ErrorNote error={error || loans.error} onRetry={loans.reload} />
       {msg && <p className="mb-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">{msg}</p>}
@@ -407,7 +399,7 @@ export default function AdminRepayments() {
       >
         <ErrorNote error={pendingError} onRetry={() => void loadPending()} />
         {pendingLoading ? (
-          <p className="text-slate-500">Loading…</p>
+          <LoadingBlock label="Loading" />
         ) : pending.length === 0 ? (
           <Empty>Nothing is waiting for verification.</Empty>
         ) : (

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc, tzs } from '../lib/api'
-import { Badge, Card, Empty, ErrorNote, Money, Table, date, dateTime } from '../components/ui'
+import { Badge, Card, date, dateTime, Empty, ErrorNote, LoadingBlock, Money, Table } from '../components/ui'
 
 type Loan = {
   id: string
@@ -91,7 +91,7 @@ export default function StudentLoan() {
     void load()
   }, [load])
 
-  if (loading) return <p className="p-10 text-center text-slate-500">Loading…</p>
+  if (loading) return <LoadingBlock rows={5} label="Loading the page" />
 
   if (error) {
     return (

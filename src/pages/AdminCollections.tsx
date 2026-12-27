@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { describeError, rpc } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
-import { Badge, Card, Empty, ErrorNote, Money, Table, askReason, date } from '../components/ui'
+import { askReason, Badge, Card, date, Empty, ErrorNote, LoadingBlock, Money, PageHeader, Table } from '../components/ui'
 
 type Row = {
   loan_id: string
@@ -104,7 +104,10 @@ export default function AdminCollections() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">Collections</h1>
+      <PageHeader
+        title="Collections"
+        subtitle="Loans that are behind, who owes what, and what has been recovered so far."
+      />
 
       <ErrorNote error={error} onRetry={() => void load()} />
       {notice && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{notice}</p>}
@@ -119,7 +122,7 @@ export default function AdminCollections() {
         }
       >
         {loading ? (
-          <p className="text-slate-500">Loading…</p>
+          <LoadingBlock label="Loading" />
         ) : rows.length === 0 ? (
           <Empty>No loans in arrears.</Empty>
         ) : (
