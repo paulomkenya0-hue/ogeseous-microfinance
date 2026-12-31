@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc } from '../lib/api'
 import { askReason, Badge, Card, confirmAction, dateTime, Empty, ErrorNote, PageHeader, STATUS_TONE, Table } from '../components/ui'
-import { ROLE_LABELS, STAFF_ROLES, universityName } from '../config/site'
+import { ROLE_LABELS, STAFF_ROLES, isSuperAdmin, universityName } from '../config/site'
 import { APP_DOC_TYPES } from '../lib/application'
 import { resetPublicContact } from '../lib/publicSettings'
 
@@ -197,8 +197,7 @@ function validate(field: Field, raw: string): string | null {
 
 export default function AdminSettings() {
   const { role, session } = useAuth()
-  const isSuperAdmin = role === 'SUPER_ADMIN'
-  const canEdit = role === 'MANAGER' || isSuperAdmin
+  const canEdit = role === 'MANAGER' || isSuperAdmin(role)
 
   const [settings, setSettings] = useState<Setting[]>([])
   const [history, setHistory] = useState<SettingChange[]>([])
@@ -244,7 +243,7 @@ export default function AdminSettings() {
   }, [])
 
   const loadStaff = useCallback(async () => {
-    if (!isSuperAdmin) return
+    if (!isSuperAdmin(role)) return
     setStaffError('')
     try {
       const rows = await rpc<Staff>('list_staff')
@@ -252,7 +251,7 @@ export default function AdminSettings() {
     } catch (err) {
       setStaffError(describeError(err))
     }
-  }, [isSuperAdmin])
+  }, [role])
 
   useEffect(() => {
     void loadSettings()
@@ -302,7 +301,13 @@ export default function AdminSettings() {
     void loadStaff()
   }
 
-  const changeStatus = async (person: Staff, next: 'ACTIVE' | 'SUSPENDED') => {
+  // Deliberately not typed as `Staff`: the search below returns `Person`, which has no loan
+  // figures. Suspension needs only the id, the address to confirm against and the current status,
+  // so both tables can share this one handler.
+  const changeStatus = async (
+    person: { id: string; email: string; status: string },
+    next: 'ACTIVE' | 'SUSPENDED',
+  ) => {
     setStaffError('')
     if (next === 'SUSPENDED') {
       const reason = askReason(
@@ -446,7 +451,7 @@ export default function AdminSettings() {
         )}
       </Card>
 
-      {isSuperAdmin ? (
+      {isSuperAdmin(role) ? (
         <>
           <Card
             title="Staff accounts"
@@ -523,7 +528,7 @@ export default function AdminSettings() {
               </button>
             </div>
             {people.length > 0 && (
-              <Table head={['Name', 'Email', 'University', 'Role', 'Status']}>
+              <Table head={['Name', 'Email', 'University', 'Role', 'Status', '']}>
                 {people.map((p) => (
                   <tr key={p.id} className="border-b last:border-0">
                     <td className="py-2 pr-3">{p.full_name ?? '—'}</td>
@@ -532,6 +537,32 @@ export default function AdminSettings() {
                     <td className="py-2 pr-3">{p.role}</td>
                     <td className="py-2 pr-3">
                       <Badge tone={STATUS_TONE[p.status]}>{p.status}</Badge>
+                    </td>
+                    {/* The same suspend/reactivate the staff table offers. This search exists to
+                        find "the account behind a repayment reference" — and until now it showed
+                        you that account and then sent you to the other card to act on it, which
+                        only lists staff, so a student account could be found and never changed
+                        from here at all. */}
+                    <td className="py-2 pr-3">
+                      {p.id === session?.user.id ? (
+                        <span className="text-xs text-slate-400">You</span>
+                      ) : p.status === 'ACTIVE' ? (
+                        <button
+                          className="btn border border-red-300 px-2 py-1 text-xs text-red-700"
+                          disabled={busyId === p.id}
+                          onClick={() => void changeStatus(p, 'SUSPENDED')}
+                        >
+                          Suspend
+                        </button>
+                      ) : (
+                        <button
+                          className="btn-outline px-2 py-1 text-xs"
+                          disabled={busyId === p.id}
+                          onClick={() => void changeStatus(p, 'ACTIVE')}
+                        >
+                          Reactivate
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

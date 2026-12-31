@@ -340,6 +340,89 @@ export const MANAGER_TERMS_STATUSES = ['PENDING_TERMS_APPROVAL'] as const
 export const STUDENT_TERMS_STATUSES = ['TERMS_APPROVED'] as const
 export const ACCOUNTANT_DISBURSE_STATUSES = ['TERMS_ACCEPTED'] as const
 
+// ---------------------------------------------------------------------------------------
+// Starting another application — the rule the server enforces, stated once.
+//
+// Two independent conditions, both in the database rather than in a form:
+//
+//   * the partial unique index `one_open_application_per_student` (027) refuses a second
+//     application while one is in OPEN_STATUSES, so only a terminal file frees the student;
+//   * the trigger `block_application_with_live_loan()` (028) refuses while the student holds a
+//     loan in one of LIVE_LOAN_STATUSES on ANY application — on insert the new row is by
+//     definition a different application, so every live loan counts.
+//
+// The wizard and the student dashboard each used to answer this for themselves, and each got it
+// wrong in a different direction: the dashboard offered "Apply again" to a rejected student who
+// still owed money, and the wizard promised "You can start a new application" for a file whose
+// loan had not been settled. Both now ask this, so the button a student is shown is the button
+// the server will accept.
+// ---------------------------------------------------------------------------------------
+
+/** Loan states that block a new application. Mirrors block_application_with_live_loan(). */
+export const LIVE_LOAN_STATUSES = ['ACTIVE', 'DEFAULTED', 'PAID_OFF'] as const
+
+/**
+ * Application statuses from which a new application can be opened — the complement of
+ * OPEN_STATUSES for the states a file actually ends in. DISBURSED and PAID_OFF are deliberately
+ * absent: they are not open, but a loan in those states blocks the next application anyway, so
+ * listing them here would offer a button that is refused.
+ */
+export const TERMINAL_APPLICATION_STATUSES = ['REJECTED', 'CLOSED'] as const
+
+export const isTerminalApplication = (status: string | null | undefined): boolean =>
+  (TERMINAL_APPLICATION_STATUSES as readonly string[]).includes(status ?? '')
+
+/**
+ * Whether a student may open a new application right now.
+ *
+ * Returns false rather than throwing when it cannot tell: a page that has not finished loading
+ * the loan history must not offer a button on the strength of an empty array, which is why
+ * `historyError` and an unknown account both refuse.
+ */
+export function canStartNewApplication(input: {
+  accountActive?: boolean | null
+  /** The student's current application status, or NOT_APPLIED / null when they have none. */
+  status?: string | null
+  /** Every loan the student has had, across all applications. */
+  loans?: readonly { status: string | null | undefined }[]
+  /** True when the loan history could not be read, so "no live loan" is unproven. */
+  historyError?: boolean
+}): boolean {
+  if (input.accountActive !== true) return false
+  if (input.historyError) return false
+  const status = input.status ?? ''
+  if (status !== '' && (OPEN_STATUSES as readonly string[]).includes(status)) return false
+  const live = (input.loans ?? []).some((l) =>
+    (LIVE_LOAN_STATUSES as readonly string[]).includes(l.status ?? ''),
+  )
+  return !live
+}
+
+/**
+ * Whether an application at `status` is waiting on `role` — the "Needs your action" marker in the
+ * staff queue, and the same answer the detail page reaches by computing each gate separately.
+ *
+ * A SUPER_ADMIN gets the UNION of the three, not an unconditional true. It used to return true for
+ * every status, so a super admin saw "Needs your action" on closed files and rejected applications
+ * where there is nothing at all to do — the marker stopped meaning anything.
+ *
+ * COLLECTION_OFFICER and MARKETING_OFFICER return false: neither has a decision to make on an
+ * application, which is also why neither is offered the Applications section.
+ */
+export function isMyTurn(role: string | null | undefined, status: string | null | undefined): boolean {
+  const officer = isOneOf(LOAN_OFFICER_ACTION_STATUSES, status)
+  const manager = isOneOf(MANAGER_ACTION_STATUSES, status) || isOneOf(MANAGER_TERMS_STATUSES, status)
+  const accountant =
+    isOneOf(ACCOUNTANT_TERMS_STATUSES, status) || status === 'TERMS_ACCEPTED' || status === 'PAID_OFF'
+
+  if (role === 'SUPER_ADMIN') return officer || manager || accountant
+  if (role === 'LOAN_OFFICER') return officer
+  if (role === 'MANAGER') return manager
+  if (role === 'ACCOUNTANT') return accountant
+  return false
+}
+
+
 /** Mirrors the loan_terms status CHECK from migration 027. */
 export const TERMS_STATUS_LABEL: Record<string, string> = {
   DRAFT_TERMS: 'Draft terms',

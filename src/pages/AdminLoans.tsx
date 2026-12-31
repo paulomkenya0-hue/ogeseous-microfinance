@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAdminList } from '../lib/useAdminList'
 import { describeError } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
+import { canOpenSection } from '../config/site'
 import { askReason, Badge, Card, confirmAction, date, Empty, ErrorNote, LoadingBlock, Money, PageHeader, Pager, STATUS_TONE, Table } from '../components/ui'
 
 const PAGE_SIZE = 25
@@ -36,6 +37,15 @@ export default function AdminLoans() {
   const canVoid = role === 'MANAGER' || role === 'SUPER_ADMIN'
   const canRecalculate = canVoid
   const canClose = role === 'ACCOUNTANT' || role === 'SUPER_ADMIN'
+
+  /**
+   * Every link on this page points into the application file, and that file is guarded by the
+   * Applications section. A collections officer is offered Loans but deliberately not
+   * Applications, so an unguarded link here bounced them to /admin with no explanation of why.
+   * Asking the same question the sidebar asks keeps the navigation and the route in step, and
+   * hides the disbursement queue from a role that cannot act on it.
+   */
+  const canOpenApplications = canOpenSection(role, 'Applications')
 
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
@@ -136,46 +146,48 @@ export default function AdminLoans() {
       <ErrorNote error={actionError} />
       {notice && <p className="mb-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
 
-      <Card
-        title="Terms accepted — awaiting disbursement"
-        hint="The student has read and accepted the terms. Record the payment on the application."
-      >
-        <ErrorNote error={awaiting.error} onRetry={awaiting.reload} />
-        {awaiting.loading ? (
-          <LoadingBlock label="Loading" />
-        ) : awaiting.rows.length === 0 ? (
-          <Empty>Nothing awaiting disbursement.</Empty>
-        ) : (
-          <>
-            <ul className="space-y-2">
-              {awaiting.rows.map((a) => (
-                <li
-                  key={a.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm"
-                >
-                  <Link className="font-mono text-xs underline" to={`/admin/applications/${a.id}`}>
-                    {a.application_number ?? 'Application'}
-                  </Link>
-                  <span className="text-slate-600">
-                    Accepted <Money value={a.amount} />
-                  </span>
-                  <Link className="btn-primary px-3 py-1 text-xs" to={`/admin/applications/${a.id}`}>
-                    Open to disburse
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {awaiting.pageable && (
-              <Pager
-                page={awaiting.page}
-                count={awaiting.count}
-                pageSize={PAGE_SIZE}
-                onPage={awaiting.setPage}
-              />
-            )}
-          </>
-        )}
-      </Card>
+      {canOpenApplications && (
+        <Card
+          title="Terms accepted — awaiting disbursement"
+          hint="The student has read and accepted the terms. Record the payment on the application."
+        >
+          <ErrorNote error={awaiting.error} onRetry={awaiting.reload} />
+          {awaiting.loading ? (
+            <LoadingBlock label="Loading" />
+          ) : awaiting.rows.length === 0 ? (
+            <Empty>Nothing awaiting disbursement.</Empty>
+          ) : (
+            <>
+              <ul className="space-y-2">
+                {awaiting.rows.map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm"
+                  >
+                    <Link className="font-mono text-xs underline" to={`/admin/applications/${a.id}`}>
+                      {a.application_number ?? 'Application'}
+                    </Link>
+                    <span className="text-slate-600">
+                      Accepted <Money value={a.amount} />
+                    </span>
+                    <Link className="btn-primary px-3 py-1 text-xs" to={`/admin/applications/${a.id}`}>
+                      Open to disburse
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {awaiting.pageable && (
+                <Pager
+                  page={awaiting.page}
+                  count={awaiting.count}
+                  pageSize={PAGE_SIZE}
+                  onPage={awaiting.setPage}
+                />
+              )}
+            </>
+          )}
+        </Card>
+      )}
 
       <Card title="Loan files">
         <ErrorNote error={loans.error} onRetry={loans.reload} />
@@ -189,9 +201,15 @@ export default function AdminLoans() {
               {loans.rows.map((l) => (
                 <tr key={l.id} className="border-b last:border-0">
                   <td className="py-2 pr-3 font-mono text-xs">
-                    <Link className="underline" to={`/admin/applications/${l.application_id}`}>
-                      {l.loan_applications?.application_number ?? '—'}
-                    </Link>
+                    {/* A collections officer may read loans but not the application file, so the
+                        number is shown as text rather than as a link that would bounce them. */}
+                    {canOpenApplications ? (
+                      <Link className="underline" to={`/admin/applications/${l.application_id}`}>
+                        {l.loan_applications?.application_number ?? '—'}
+                      </Link>
+                    ) : (
+                      l.loan_applications?.application_number ?? '—'
+                    )}
                   </td>
                   <td className="py-2 pr-3 text-xs text-slate-500">{date(l.disbursed_at)}</td>
                   <td className="py-2 pr-3">

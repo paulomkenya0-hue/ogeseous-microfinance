@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { describeError, rpc } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
+import { canManageCollections } from '../config/site'
 import { askReason, Badge, Card, date, Empty, ErrorNote, LoadingBlock, Money, PageHeader, Table } from '../components/ui'
 
 type Row = {
@@ -24,7 +25,16 @@ type Row = {
  */
 export default function AdminCollections() {
   const { role } = useAuth()
-  const canDefault = role !== 'LOAN_OFFICER' && role !== 'MARKETING_OFFICER'
+
+  /**
+   * Who may act on a row here. An allow-list, not the deny-list this used to be:
+   * `role !== 'LOAN_OFFICER' && role !== 'MARKETING_OFFICER'` grants access to every role that
+   * exists except those two, so a seventh role added tomorrow would have inherited the arrears
+   * queue by default. canManageCollections() states the four roles the four RPCs behind this
+   * page actually accept — list_arrears, mark_loan_defaulted, log_reminder and queue_sms_reminder
+   * — so a role the database refuses is never shown a button that bounces.
+   */
+  const canAct = canManageCollections(role)
 
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
@@ -147,15 +157,15 @@ export default function AdminCollections() {
                   <Money value={r.amount_paid} /> of <Money value={r.total_due} />
                 </td>
                 <td className="py-2 pr-3">
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      className="btn-outline px-2 py-1 text-xs"
-                      disabled={busy === r.loan_id}
-                      onClick={() => void remind(r.loan_id)}
-                    >
-                      Log reminder
-                    </button>
-                    {canDefault && (
+                  {canAct ? (
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        className="btn-outline px-2 py-1 text-xs"
+                        disabled={busy === r.loan_id}
+                        onClick={() => void remind(r.loan_id)}
+                      >
+                        Log reminder
+                      </button>
                       <button
                         className="btn border border-red-300 px-2 py-1 text-xs text-red-700"
                         disabled={busy === r.loan_id}
@@ -163,8 +173,10 @@ export default function AdminCollections() {
                       >
                         Flag default
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400">Read only</span>
+                  )}
                 </td>
               </tr>
             ))}

@@ -14,10 +14,12 @@ import {
   EDUCATION_LABELS,
   EDUCATION_LEVELS,
   NIDA_DIGITS,
+  OPEN_STATUSES,
   PROGRESS_ITEMS,
   PURPOSE_LABELS,
   STEP_LABELS,
   WIZARD_STEPS,
+  canStartNewApplication,
   clampNida,
   missingDocuments,
   needsRegisterLookup,
@@ -28,6 +30,7 @@ import {
   prevStep,
   purposeText,
   resumeStep,
+  statusLabel,
   type AppDocType,
   type DraftFacts,
   type WizardStep,
@@ -94,7 +97,15 @@ type Policy = {
 
 type DocRow = { doc_type: string; storage_path: string; uploaded_at: string }
 
-const OPEN_STATUSES = ['DRAFT','SUBMITTED','UNDER_REVIEW','ACTION_REQUIRED','PENDING_LOAN_OFFICER','RETURNED_TO_LOAN_OFFICER','PENDING_MANAGER','PENDING_ACCOUNTANT','RETURNED_TO_ACCOUNTANT','PENDING_TERMS_APPROVAL','TERMS_APPROVED','TERMS_ACCEPTED'] as const
+/**
+ * OPEN_STATUSES is imported from application.ts rather than restated here.
+ *
+ * It used to be a second, hand-written copy that also listed SUBMITTED and UNDER_REVIEW — two
+ * statuses no function has written since migration 027 backfilled them away. Two lists of "what
+ * counts as an open application" is one list too many: this one decides whether the wizard opens
+ * for a returning student, the one in application.ts and the partial unique index in the database
+ * decide whether a second application may exist, and they only agreed by accident.
+ */
 const STEP_LIST = WIZARD_STEPS.map((key) => ({ key, label: STEP_LABELS[key] }))
 
 /**
@@ -169,6 +180,8 @@ export default function LoanWizard() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [terminalBefore, setTerminalBefore] = useState<{ application_number: string | null; status: string } | null>(null)
+  /** Why a new application cannot be opened, or null when one can be. See load(). */
+  const [reapplyBlock, setReapplyBlock] = useState<string | null>(null)
   const [policy, setPolicy] = useState<Policy | null>(null)
   const [docs, setDocs] = useState<Record<string, DocRow | null>>({})
   const [loading, setLoading] = useState(true)
@@ -339,6 +352,33 @@ export default function LoanWizard() {
       const latest = apps[0] ?? null
       setTerminalBefore(open ? null : latest)
 
+      // Whether a NEW application may be opened is the database's answer, not the page's: the
+      // partial unique index refuses a second open file, and block_application_with_live_loan()
+      // refuses while any loan is still running. The wizard used to promise "you can start a new
+      // application" for a disbursed file whose loan had not been repaid, and the student was
+      // refused on the next screen. Both conditions are asked here so the banner cannot lie.
+      //
+      // Reaching this page at all means ProtectedRoute already confirmed the account is ACTIVE —
+      // a suspended account is shown "Account unavailable" instead of the wizard — so the account
+      // half of the rule is answered rather than assumed.
+      setReapplyBlock(
+        open || !latest
+          ? null
+          : await (async () => {
+              const loanRes = await supabase.from('loans').select('status').eq('user_id', uid).limit(100)
+              const allowed = canStartNewApplication({
+                accountActive: true,
+                status: latest.status,
+                loans: (loanRes.data ?? []) as { status: string }[],
+                historyError: Boolean(loanRes.error),
+              })
+              if (allowed) return null
+              if (loanRes.error)
+                return 'We could not check whether your previous loan has been settled, so a new application cannot be offered yet. Try again in a moment.'
+              return 'Your previous loan must be fully repaid and closed before a new application can be opened. Contact the office if you believe it is already settled.'
+            })(),
+      )
+
       // loan_policy() is advisory: the database enforces the limits regardless, so a failure here
       // must not block the wizard — the fields simply fall back to unconstrained placeholders.
       const pol = await rpcOne<Policy>('loan_policy').catch(() => null)
@@ -348,7 +388,13 @@ export default function LoanWizard() {
       // deliberately NOT carried over: education and NIDA are re-entered on step 1 every time, so
       // a repeat applicant cannot submit last year's answers without looking at them.
       // Never reuse an old application ID or its uploaded documents.
-      const prior = !open && ['CLOSED', 'CLOSED_RECONCILED'].includes(latest?.status ?? '') ? latest : null
+      //
+      // CLOSED only. This list used to read ['CLOSED', 'CLOSED_RECONCILED'], but CLOSED_RECONCILED
+      // is not a status the database has ever held — it appears in no CHECK constraint and no
+      // function writes it — so the second entry was dead and the list meant CLOSED all along. A
+      // rejection is deliberately not here either: a refused file has no agreed terms worth
+      // carrying forward, and prefilling from it would suggest the office had accepted them.
+      const prior = !open && latest?.status === 'CLOSED' ? latest : null
       applyForm(p, open ?? prior)
       if (prior) setDraft(null)
       // The fetched map is used directly rather than reading `docs` back out of state: setDocs has
@@ -892,12 +938,19 @@ export default function LoanWizard() {
       )}
 
       {terminalBefore && !draft && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        <div
+          className={
+            reapplyBlock
+              ? 'rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900'
+              : 'rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900'
+          }
+        >
           <p className="font-semibold">You already applied before.</p>
           <p className="mt-1">
             Your previous application{terminalBefore.application_number ? ` (${terminalBefore.application_number})` : ''}{' '}
-            is {terminalBefore.status.toLowerCase().replace('_', ' ')}. You can start a new application
-            on this same account — you do not need another one.
+            is {statusLabel(terminalBefore.status).toLowerCase()}.{' '}
+            {reapplyBlock ??
+              'You can start a new application on this same account — you do not need another one.'}
           </p>
         </div>
       )}

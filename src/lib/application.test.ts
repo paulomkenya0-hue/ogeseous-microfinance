@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   APP_DOC_HINTS,
   APP_DOC_LABELS,
+  LIVE_LOAN_STATUSES,
+  NOT_APPLIED,
+  OPEN_STATUSES,
+  canStartNewApplication,
   clampNida,
   contactStepDone,
   DECLARABLE_UNIVERSITIES,
@@ -12,7 +16,9 @@ import {
   identityStepDone,
   isAwaitingStudentVerification,
   isEditable,
+  isMyTurn,
   isOneOf,
+  isTerminalApplication,
   loanStepDone,
   maskInitials,
   missingDocuments,
@@ -530,5 +536,135 @@ describe('the status says what is actually outstanding', () => {
     expect(isAwaitingStudentVerification('PENDING_MANAGER', 'REJECTED')).toBe(false)
     expect(isAwaitingStudentVerification('PENDING_ACCOUNTANT', 'AWAITING')).toBe(false)
     expect(isAwaitingStudentVerification('DRAFT', null)).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------------------
+// Starting another application.
+//
+// Two rules, both of them the database's: one_open_application_per_student (027) refuses a
+// second file while one is open, and block_application_with_live_loan() (028) refuses while any
+// loan is still running. The wizard's banner and the dashboard's button each used to answer this
+// for themselves and each got it wrong in the opposite direction, so they now share this.
+// ---------------------------------------------------------------------------------------
+describe('whether a student may start a new application', () => {
+  const none = { accountActive: true, status: NOT_APPLIED, loans: [] as { status: string }[] }
+
+  it('offers it when there is no application and no loan', () => {
+    expect(canStartNewApplication(none)).toBe(true)
+    // No application at all is not the same as an unknown one: null and '' both mean "none".
+    expect(canStartNewApplication({ ...none, status: null })).toBe(true)
+    expect(canStartNewApplication({ ...none, status: '' })).toBe(true)
+  })
+
+  it('refuses while the current application is still open', () => {
+    for (const status of OPEN_STATUSES) {
+      expect(canStartNewApplication({ ...none, status })).toBe(false)
+    }
+    // The wizard's own copy of this list used to add two statuses no function has written since
+    // migration 027. If they come back into the vocabulary they belong here, not in a second list.
+    expect(canStartNewApplication({ ...none, status: 'SUBMITTED' })).toBe(true)
+    expect(canStartNewApplication({ ...none, status: 'UNDER_REVIEW' })).toBe(true)
+  })
+
+  it('refuses while any loan is still running, whatever the application says', () => {
+    for (const loanStatus of LIVE_LOAN_STATUSES) {
+      expect(canStartNewApplication({ ...none, loans: [{ status: loanStatus }] })).toBe(false)
+    }
+    // PAID_OFF on the application is not an open file, but the loan beneath it still blocks —
+    // which is exactly the state the old wizard banner promised "you can start a new application"
+    // for and was then refused on the next screen.
+    expect(canStartNewApplication({ ...none, status: 'DISBURSED', loans: [{ status: 'ACTIVE' }] })).toBe(
+      false,
+    )
+    expect(canStartNewApplication({ ...none, status: 'PAID_OFF', loans: [{ status: 'PAID_OFF' }] })).toBe(
+      false,
+    )
+  })
+
+  it('offers it once the file is terminal and the money is back', () => {
+    expect(canStartNewApplication({ ...none, status: 'REJECTED' })).toBe(true)
+    expect(canStartNewApplication({ ...none, status: 'CLOSED', loans: [{ status: 'CLOSED' }] })).toBe(
+      true,
+    )
+    // A rejected applicant has no loan at all — that is why the dashboard's old predicate, which
+    // demanded a CLOSED loan tied to this application, never offered them the button.
+    expect(canStartNewApplication({ ...none, status: 'REJECTED', loans: [] })).toBe(true)
+  })
+
+  it('refuses rather than guess when it cannot tell', () => {
+    expect(canStartNewApplication({ ...none, accountActive: false })).toBe(false)
+    expect(canStartNewApplication({ ...none, accountActive: null })).toBe(false)
+    expect(canStartNewApplication({ ...none, accountActive: undefined })).toBe(false)
+    // An unread loan history proves nothing about whether a loan is live, so no button.
+    expect(canStartNewApplication({ ...none, historyError: true })).toBe(false)
+    expect(canStartNewApplication({ ...none, historyError: true, loans: [] })).toBe(false)
+  })
+
+  it('names only the two states a file actually ends in', () => {
+    expect(isTerminalApplication('REJECTED')).toBe(true)
+    expect(isTerminalApplication('CLOSED')).toBe(true)
+    // DISBURSED and PAID_OFF are not open, but a loan in those states blocks the next application,
+    // so calling them terminal would offer a button the server refuses.
+    expect(isTerminalApplication('DISBURSED')).toBe(false)
+    expect(isTerminalApplication('PAID_OFF')).toBe(false)
+    // CLOSED_RECONCILED has never existed in the database: no CHECK constraint lists it and no
+    // function writes it. Both pages used to test for it.
+    expect(isTerminalApplication('CLOSED_RECONCILED')).toBe(false)
+    expect(isTerminalApplication(null)).toBe(false)
+    expect(isTerminalApplication(undefined)).toBe(false)
+    expect(isTerminalApplication('')).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------------------
+// "Needs your action" in the staff queue. Mirrors which RPC would actually accept the click.
+// ---------------------------------------------------------------------------------------
+describe('isMyTurn', () => {
+  it('gives a super admin the union of the three queues, not everything', () => {
+    expect(isMyTurn('SUPER_ADMIN', 'PENDING_LOAN_OFFICER')).toBe(true)
+    expect(isMyTurn('SUPER_ADMIN', 'PENDING_MANAGER')).toBe(true)
+    expect(isMyTurn('SUPER_ADMIN', 'PENDING_TERMS_APPROVAL')).toBe(true)
+    expect(isMyTurn('SUPER_ADMIN', 'PENDING_ACCOUNTANT')).toBe(true)
+    expect(isMyTurn('SUPER_ADMIN', 'TERMS_ACCEPTED')).toBe(true)
+    expect(isMyTurn('SUPER_ADMIN', 'PAID_OFF')).toBe(true)
+    // Nothing to do on these, so nothing to claim.
+    expect(isMyTurn('SUPER_ADMIN', 'REJECTED')).toBe(false)
+    expect(isMyTurn('SUPER_ADMIN', 'CLOSED')).toBe(false)
+    expect(isMyTurn('SUPER_ADMIN', 'DISBURSED')).toBe(false)
+    expect(isMyTurn('SUPER_ADMIN', 'DRAFT')).toBe(false)
+  })
+
+  it('gives each role only the statuses its own RPC accepts', () => {
+    expect(isMyTurn('LOAN_OFFICER', 'PENDING_LOAN_OFFICER')).toBe(true)
+    expect(isMyTurn('LOAN_OFFICER', 'RETURNED_TO_LOAN_OFFICER')).toBe(true)
+    expect(isMyTurn('LOAN_OFFICER', 'PENDING_MANAGER')).toBe(false)
+
+    expect(isMyTurn('MANAGER', 'PENDING_MANAGER')).toBe(true)
+    expect(isMyTurn('MANAGER', 'PENDING_TERMS_APPROVAL')).toBe(true)
+    expect(isMyTurn('MANAGER', 'PENDING_ACCOUNTANT')).toBe(false)
+
+    expect(isMyTurn('ACCOUNTANT', 'PENDING_ACCOUNTANT')).toBe(true)
+    expect(isMyTurn('ACCOUNTANT', 'RETURNED_TO_ACCOUNTANT')).toBe(true)
+    expect(isMyTurn('ACCOUNTANT', 'TERMS_ACCEPTED')).toBe(true)
+    expect(isMyTurn('ACCOUNTANT', 'PAID_OFF')).toBe(true)
+    expect(isMyTurn('ACCOUNTANT', 'PENDING_MANAGER')).toBe(false)
+  })
+
+  it('claims nothing for the two roles that have no decision to make', () => {
+    for (const status of [...OPEN_STATUSES, 'TERMS_ACCEPTED', 'PAID_OFF', 'DISBURSED']) {
+      expect(isMyTurn('COLLECTION_OFFICER', status)).toBe(false)
+      expect(isMyTurn('MARKETING_OFFICER', status)).toBe(false)
+      expect(isMyTurn('STUDENT', status)).toBe(false)
+    }
+  })
+
+  it('claims nothing for an unknown role or an empty status', () => {
+    expect(isMyTurn('LOAN_OFFICER', 'REJECTED')).toBe(false)
+    expect(isMyTurn('SOMETHING_NEW', 'PENDING_MANAGER')).toBe(false)
+    expect(isMyTurn(null, 'PENDING_MANAGER')).toBe(false)
+    expect(isMyTurn(undefined, 'PENDING_MANAGER')).toBe(false)
+    expect(isMyTurn('MANAGER', null)).toBe(false)
+    expect(isMyTurn('MANAGER', undefined)).toBe(false)
   })
 })

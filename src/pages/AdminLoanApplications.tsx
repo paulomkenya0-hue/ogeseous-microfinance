@@ -5,11 +5,7 @@ import { useAdminList } from '../lib/useAdminList'
 import { useAuth } from '../auth/AuthContext'
 import { Badge, Card, Empty, ErrorNote, Money, Pager, STATUS_TONE, Table, PageHeader } from '../components/ui'
 import {
-  MANAGER_ACTION_STATUSES,
-  LOAN_OFFICER_ACTION_STATUSES,
-  ACCOUNTANT_TERMS_STATUSES,
-  MANAGER_TERMS_STATUSES,
-  isOneOf,
+  isMyTurn,
   monthsLabel,
   purposeText as purpose,
   statusLabel,
@@ -77,7 +73,6 @@ const AWAITING_VERIFICATION = 'AWAITING_VERIFICATION'
  */
 export default function AdminLoanApplications() {
   const { role } = useAuth()
-  const isSuper = role === 'SUPER_ADMIN'
 
   const [searchInput, setSearchInput] = useState('')
   const [statusInput, setStatusInput] = useState('')
@@ -124,19 +119,7 @@ export default function AdminLoanApplications() {
   }
 
   /** Whether this row is waiting on the signed-in role. Mirrors each RPC's own check. */
-  const myTurn = (s: string): boolean => {
-    if (isSuper) return true
-    switch (role) {
-      case 'LOAN_OFFICER':
-        return isOneOf(LOAN_OFFICER_ACTION_STATUSES, s)
-      case 'MANAGER':
-        return isOneOf(MANAGER_ACTION_STATUSES, s) || isOneOf(MANAGER_TERMS_STATUSES, s)
-      case 'ACCOUNTANT':
-        return isOneOf(ACCOUNTANT_TERMS_STATUSES, s) || s === 'TERMS_ACCEPTED' || s === 'PAID_OFF'
-      default:
-        return false
-    }
-  }
+  const myTurn = (s: string): boolean => isMyTurn(role, s)
 
   return (
     <div className="space-y-6">

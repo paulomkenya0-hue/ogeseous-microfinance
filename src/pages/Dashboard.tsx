@@ -4,7 +4,15 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, tzs } from '../lib/api'
 import { Badge, Card, dateTime, ErrorNote, LoadingBlock, Money, PageHeader, STATUS_TONE } from '../components/ui'
-import { NOT_APPLIED, STATUS_EXPLAIN, purposeText, statusExplain, statusLabel } from '../lib/application'
+import {
+  NOT_APPLIED,
+  STATUS_EXPLAIN,
+  canStartNewApplication,
+  isTerminalApplication,
+  purposeText,
+  statusExplain,
+  statusLabel,
+} from '../lib/application'
 import { verificationState } from '../lib/workflow'
 
 type Profile = {
@@ -237,9 +245,29 @@ export default function Dashboard() {
   const actionRequired = status === 'ACTION_REQUIRED'
   const awaitingTerms = status === 'TERMS_APPROVED'
   const rejected = status === 'REJECTED'
-  const closed = status === 'CLOSED' || status === 'CLOSED_RECONCILED'
-  const allLoansClosed = loanHistory.every((item) => item.status === 'CLOSED' && Number(item.outstanding_balance) <= 0.01)
-  const canReapply = account?.status === 'ACTIVE' && closed && !historyError && allLoansClosed && loanHistory.some((item) => item.application_id === application?.id)
+
+  /**
+   * Whether a new application may be opened — asked once, with the database's own two rules: the
+   * current file must be terminal, and no loan may still be running
+   * (block_application_with_live_loan(), migration 028).
+   *
+   * This used to be two unrelated predicates. `allLoansClosed` demanded a CLOSED loan tied to THIS
+   * application, so a rejected applicant — who has no loan at all — was never offered the closed
+   * file's button; and the separate "Apply again" link was rendered for every rejected student
+   * regardless of what they still owed, so it led to a refusal on the very next screen. One
+   * predicate now answers both, and it is the same answer the server gives.
+   *
+   * CLOSED_RECONCILED was also in this expression. It is not a status the database has ever held:
+   * no CHECK constraint lists it and no function writes it, so the branch was dead.
+   */
+  const canReapply =
+    isTerminalApplication(status) &&
+    canStartNewApplication({
+      accountActive: account?.status === 'ACTIVE',
+      status,
+      loans: loanHistory,
+      historyError,
+    })
 
   return (
     <div className="mx-auto max-w-4xl space-y-5 px-4 py-8">
@@ -359,16 +387,15 @@ export default function Dashboard() {
               )}
               {canReapply && (
                 <Link to="/loan/apply" className="btn-primary">
-                  APPLY FOR ANOTHER LOAN
+                  {rejected ? 'APPLY AGAIN' : 'APPLY FOR ANOTHER LOAN'}
                 </Link>
               )}
-              {closed && !canReapply && (
-                <p className="w-full text-sm text-amber-800">A new loan is available after the previous loan is fully reconciled and all balances are cleared. Contact the office if your loan is already closed.</p>
-              )}
-              {rejected && (
-                <Link to="/loan/apply" className="btn-outline">
-                  APPLY AGAIN
-                </Link>
+              {isTerminalApplication(status) && !canReapply && (
+                <p className="w-full text-sm text-amber-800">
+                  {historyError
+                    ? 'We could not check whether your previous loan has been settled, so a new application cannot be offered yet. Try again in a moment.'
+                    : 'A new loan is available after the previous loan is fully repaid and closed. Contact the office if you believe it is already settled.'}
+                </p>
               )}
               <Link to="/track" className="btn-outline">
                 Track without signing in

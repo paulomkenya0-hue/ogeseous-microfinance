@@ -14,14 +14,29 @@ type Stat = {
   referrals: number
 }
 
+/**
+ * The login behind an officer's record.
+ *
+ * get_marketing_stats() does not return user_id — it was written before linking existed — so the
+ * marketing_officers table is read directly for it. The "admins manage officers" policy (003)
+ * covers SELECT for exactly the roles this card is shown to, so no new function is needed.
+ */
+type OfficerLink = { id: string; user_id: string | null }
+
+/** An account that may be attached to an officer. From list_staff(), which is is_admin()-gated. */
+type StaffAccount = { id: string; email: string; role: string; status: string }
+
 export default function AdminMarketing() {
   const { role } = useAuth()
   const isAdmin = role === 'SUPER_ADMIN' || role === 'MANAGER'
 
   const [stats, setStats] = useState<Stat[]>([])
+  const [links, setLinks] = useState<OfficerLink[]>([])
+  const [accounts, setAccounts] = useState<StaffAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [linkBusy, setLinkBusy] = useState<string | null>(null)
 
   const [name, setName] = useState('')
   const [uni, setUni] = useState('')
@@ -33,13 +48,33 @@ export default function AdminMarketing() {
     setLoading(true)
     setError('')
     try {
-      setStats(await rpc<Stat>('get_marketing_stats'))
+      // The referral figures and the link rows are independent: one failing must not blank the
+      // other, and neither may blank the page. list_staff() is only called for an admin, because
+      // it raises for anyone else.
+      const [statRows, linkResult, staffRows] = await Promise.allSettled([
+        rpc<Stat>('get_marketing_stats'),
+        supabase.from('marketing_officers').select('id,user_id'),
+        isAdmin ? rpc<StaffAccount>('list_staff') : Promise.resolve([] as StaffAccount[]),
+      ])
+
+      if (statRows.status === 'rejected') throw statRows.reason
+      setStats(statRows.value)
+
+      if (linkResult.status === 'fulfilled' && !linkResult.value.error) {
+        setLinks((linkResult.value.data ?? []) as OfficerLink[])
+      }
+
+      setAccounts(
+        staffRows.status === 'fulfilled'
+          ? staffRows.value.filter((s) => s.role === 'MARKETING_OFFICER')
+          : [],
+      )
     } catch (e) {
       setError(describeError(e))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isAdmin])
 
   useEffect(() => {
     void load()
@@ -75,6 +110,30 @@ export default function AdminMarketing() {
 
   const total = stats.reduce((s, r) => s + Number(r.referrals), 0)
   const mine = isAdmin ? null : stats[0]
+
+  /**
+   * Attach or detach a login from an officer's record.
+   *
+   * link_marketing_officer() takes null to detach, so an empty option in the select is a real
+   * action rather than a no-op — it is how an officer who left is stopped from signing in and
+   * still being counted as the source of every referral.
+   */
+  const linkAccount = async (officerId: string, userId: string | null) => {
+    setError('')
+    setNotice('')
+    setLinkBusy(officerId)
+    const { error: e } = await supabase.rpc('link_marketing_officer', {
+      p_officer_id: officerId,
+      p_user_id: userId,
+    })
+    setLinkBusy(null)
+    if (e) {
+      setError(describeError(e))
+      return
+    }
+    setNotice(userId ? 'Login linked to this officer.' : 'Login unlinked from this officer.')
+    void load()
+  }
 
   return (
     <div className="space-y-6">
@@ -120,9 +179,9 @@ export default function AdminMarketing() {
             </p>
           )}
           <p className="mt-2 text-xs text-slate-500">
-            An officer's login can be linked to their record from <b>/admin/settings → Staff
-            accounts</b>, once a super admin gives them the Marketing Officer role. The referral code
-            itself is usable immediately either way.
+            Creating an officer mints a referral code, not a login. Give the officer the Marketing
+            Officer role under <b>/admin/settings → Staff accounts</b>, then attach their account in
+            the <b>Login</b> column below. The referral code itself works immediately either way.
           </p>
         </Card>
       )}
@@ -150,18 +209,59 @@ export default function AdminMarketing() {
                 Total tracked sign-ups via marketing officers: <b>{total}</b>
               </p>
             )}
-            <Table head={['Officer', 'University', 'Referral no.', 'Status', 'Referrals']}>
-              {stats.map((s) => (
-                <tr key={s.officer_id} className="border-b last:border-0">
-                  <td className="py-2 pr-3">{s.full_name}</td>
-                  <td className="py-2 pr-3">{s.university}</td>
-                  <td className="py-2 pr-3 font-mono text-xs">{s.referral_code}</td>
-                  <td className="py-2 pr-3">
-                    <Badge tone={s.status === 'ACTIVE' ? 'green' : 'slate'}>{s.status}</Badge>
-                  </td>
-                  <td className="py-2 pr-3 font-semibold">{s.referrals}</td>
-                </tr>
-              ))}
+            <Table
+              head={
+                isAdmin
+                  ? ['Officer', 'University', 'Referral no.', 'Status', 'Referrals', 'Login']
+                  : ['Officer', 'University', 'Referral no.', 'Status', 'Referrals']
+              }
+            >
+              {stats.map((s) => {
+                const linkedId = links.find((l) => l.id === s.officer_id)?.user_id ?? ''
+                // A login can be attached to an officer whose role has since been changed away
+                // from Marketing Officer. It would then be missing from `accounts`, and the
+                // select would fall back to its first option and silently LOOK unlinked. The
+                // row is shown as it is instead.
+                const linkedMissing = Boolean(linkedId) && !accounts.some((a) => a.id === linkedId)
+                return (
+                  <tr key={s.officer_id} className="border-b last:border-0">
+                    <td className="py-2 pr-3">{s.full_name}</td>
+                    <td className="py-2 pr-3">{s.university}</td>
+                    <td className="py-2 pr-3 font-mono text-xs">{s.referral_code}</td>
+                    <td className="py-2 pr-3">
+                      <Badge tone={s.status === 'ACTIVE' ? 'green' : 'slate'}>{s.status}</Badge>
+                    </td>
+                    <td className="py-2 pr-3 font-semibold">{s.referrals}</td>
+                    {isAdmin && (
+                      <td className="py-2 pr-3">
+                        {accounts.length === 0 && !linkedId ? (
+                          <span className="text-xs text-slate-400">
+                            No Marketing Officer logins yet
+                          </span>
+                        ) : (
+                          <select
+                            className="input py-1 text-xs"
+                            value={linkedId}
+                            disabled={linkBusy === s.officer_id}
+                            onChange={(e) => void linkAccount(s.officer_id, e.target.value || null)}
+                          >
+                            <option value="">Not linked</option>
+                            {linkedMissing && (
+                              <option value={linkedId}>Currently linked ({linkedId.slice(0, 8)}…)</option>
+                            )}
+                            {accounts.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.email}
+                                {a.status === 'ACTIVE' ? '' : ` — ${a.status}`}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                )
+              })}
             </Table>
           </>
         )}

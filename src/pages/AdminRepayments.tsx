@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAdminList } from '../lib/useAdminList'
 import { describeError, rpc, rpcOne, tzs } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
+import { canVerifyRepayments } from '../config/site'
 import { openPaymentProof, uploadPaymentProof } from '../lib/storage'
 import { askReason, Badge, Card, confirmAction, dateTime, Empty, ErrorNote, LoadingBlock, Money, PageHeader, STATUS_TONE, Table } from '../components/ui'
 import { REPAYMENT_STATUS_LABEL } from '../lib/application'
@@ -73,7 +74,7 @@ const needsReference = (method: string) => method !== 'CASH'
 export default function AdminRepayments() {
   const { role, session } = useAuth()
   const uid = session?.user.id ?? ''
-  const canVerify = role === 'ACCOUNTANT' || role === 'MANAGER' || role === 'SUPER_ADMIN'
+  const canVerify = canVerifyRepayments(role)
   const canReverse = canVerify
 
   const [pending, setPending] = useState<PendingRepayment[]>([])
@@ -118,6 +119,16 @@ export default function AdminRepayments() {
   const available = Math.max(0, Math.round((scheduled - pendingOnLoan) * 100) / 100)
 
   const loadPending = useCallback(async () => {
+    // list_pending_repayments() answers an outsider with an empty set rather than an error — its
+    // role check is a WHERE clause, not a RAISE — so a collection officer would not have seen a
+    // failure here. They would have seen a card full of "Verify" buttons that every one of
+    // verify_repayment()'s own role checks refuses. The card is hidden for them now, so there is
+    // no queue to load either.
+    if (!canVerify) {
+      setPending([])
+      setPendingLoading(false)
+      return
+    }
     setPendingLoading(true)
     setPendingError('')
     try {
@@ -128,7 +139,7 @@ export default function AdminRepayments() {
     } finally {
       setPendingLoading(false)
     }
-  }, [])
+  }, [canVerify])
 
   const loadHistory = useCallback(async (id: string) => {
     if (!id) {
@@ -392,99 +403,102 @@ export default function AdminRepayments() {
       <ErrorNote error={error || loans.error} onRetry={loans.reload} />
       {msg && <p className="mb-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">{msg}</p>}
 
-      <Card
-        title="Awaiting verification"
-        hint="Submitted by a collection officer or accountant. A different officer checks it against the cash or bank record before it counts."
-        actions={canVerify ? <Badge tone="amber">{pending.length} waiting</Badge> : undefined}
-      >
-        <ErrorNote error={pendingError} onRetry={() => void loadPending()} />
-        {pendingLoading ? (
-          <LoadingBlock label="Loading" />
-        ) : pending.length === 0 ? (
-          <Empty>Nothing is waiting for verification.</Empty>
-        ) : (
-          <ul className="space-y-3">
-            {pending.map((r) => (
-              <li key={r.repayment_id} className="rounded-lg border border-slate-200 p-3 text-sm">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium text-navy">
-                      {r.student_name ?? 'Student'} · <span className="font-mono text-xs">{r.application_number ?? '—'}</span>
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {dateTime(r.submitted_at)} · submitted by {r.submitted_by_name ?? 'unknown'}
-                      {r.tranche_no !== null ? ` · tranche ${r.tranche_no}` : ''}
-                    </p>
+      {/* The verification queue, and nothing else on this page, is refused to a collection
+          officer: list_pending_repayments() answers them with an empty set and verify_repayment()
+          raises. An empty card with a "0 waiting" badge and no buttons is not a queue, it is a
+          placeholder for one, so the section is not drawn at all for the roles that cannot use
+          it. They keep the submission form and the history below, which is their actual work. */}
+      {canVerify && (
+        <Card
+          title="Awaiting verification"
+          hint="Submitted by a collection officer or accountant. A different officer checks it against the cash or bank record before it counts."
+          actions={<Badge tone="amber">{pending.length} waiting</Badge>}
+        >
+          <ErrorNote error={pendingError} onRetry={() => void loadPending()} />
+          {pendingLoading ? (
+            <LoadingBlock label="Loading" />
+          ) : pending.length === 0 ? (
+            <Empty>Nothing is waiting for verification.</Empty>
+          ) : (
+            <ul className="space-y-3">
+              {pending.map((r) => (
+                <li key={r.repayment_id} className="rounded-lg border border-slate-200 p-3 text-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-navy">
+                        {r.student_name ?? 'Student'} · <span className="font-mono text-xs">{r.application_number ?? '—'}</span>
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {dateTime(r.submitted_at)} · submitted by {r.submitted_by_name ?? 'unknown'}
+                        {r.tranche_no !== null ? ` · tranche ${r.tranche_no}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-semibold">
+                        <Money value={r.amount} />
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {r.method.replace('_', ' ').toLowerCase()}
+                        {r.reference ? ` · ${r.reference}` : ''}
+                      </p>
+                      {r.is_settlement && (
+                        <Badge tone="blue">
+                          Settlement
+                          {Number(r.waived_interest ?? 0) > 0
+                            ? ` · ${tzs(Number(r.waived_interest))} interest waived`
+                            : ''}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="font-semibold">
-                      <Money value={r.amount} />
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {r.method.replace('_', ' ').toLowerCase()}
-                      {r.reference ? ` · ${r.reference}` : ''}
-                    </p>
-                    {r.is_settlement && (
-                      <Badge tone="blue">
-                        Settlement
-                        {Number(r.waived_interest ?? 0) > 0
-                          ? ` · ${tzs(Number(r.waived_interest))} interest waived`
-                          : ''}
-                      </Badge>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {r.proof_path && (
+                      <button
+                        className="btn-outline px-2 py-1 text-xs"
+                        onClick={() => void showProof(r.proof_path!)}
+                      >
+                        View proof
+                      </button>
+                    )}
+                    {ownEntry(r) ? (
+                      <span className="text-xs text-amber-700">
+                        You submitted this payment. A different officer must verify or reject it.
+                      </span>
+                    ) : (
+                      <>
+                        <input
+                          className="input w-56 py-1 text-xs"
+                          placeholder="Verification note (optional)"
+                          value={notes[r.repayment_id] ?? ''}
+                          maxLength={300}
+                          onChange={(e) =>
+                            setNotes((prev) => ({ ...prev, [r.repayment_id]: e.target.value }))
+                          }
+                        />
+                        <button
+                          className="btn-primary px-2 py-1 text-xs"
+                          disabled={busy !== null}
+                          onClick={() => void verify(r)}
+                        >
+                          {busy === `verify-${r.repayment_id}` ? 'Verifying…' : 'Verify'}
+                        </button>
+                        <button
+                          className="btn border border-red-300 px-2 py-1 text-xs text-red-700"
+                          disabled={busy !== null}
+                          onClick={() => void reject(r)}
+                        >
+                          {busy === `reject-${r.repayment_id}` ? 'Rejecting…' : 'Reject'}
+                        </button>
+                      </>
                     )}
                   </div>
-                </div>
-
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {r.proof_path && (
-                    <button
-                      className="btn-outline px-2 py-1 text-xs"
-                      onClick={() => void showProof(r.proof_path!)}
-                    >
-                      View proof
-                    </button>
-                  )}
-                  {ownEntry(r) ? (
-                    <span className="text-xs text-amber-700">
-                      You submitted this payment. A different officer must verify or reject it.
-                    </span>
-                  ) : canVerify ? (
-                    <>
-                      <input
-                        className="input w-56 py-1 text-xs"
-                        placeholder="Verification note (optional)"
-                        value={notes[r.repayment_id] ?? ''}
-                        maxLength={300}
-                        onChange={(e) =>
-                          setNotes((prev) => ({ ...prev, [r.repayment_id]: e.target.value }))
-                        }
-                      />
-                      <button
-                        className="btn-primary px-2 py-1 text-xs"
-                        disabled={busy !== null}
-                        onClick={() => void verify(r)}
-                      >
-                        {busy === `verify-${r.repayment_id}` ? 'Verifying…' : 'Verify'}
-                      </button>
-                      <button
-                        className="btn border border-red-300 px-2 py-1 text-xs text-red-700"
-                        disabled={busy !== null}
-                        onClick={() => void reject(r)}
-                      >
-                        {busy === `reject-${r.repayment_id}` ? 'Rejecting…' : 'Reject'}
-                      </button>
-                    </>
-                  ) : (
-                    <span className="text-xs text-slate-500">
-                      Waiting for an accountant, manager or super admin.
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
 
       <Card
         title="Submit a repayment"

@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { describeError, rpc, rpcOne } from '../lib/api'
 import { Card, dateTime, ErrorNote, LoadingBlock, Money, PageHeader } from '../components/ui'
-import { universityName } from '../config/site'
+import { canManageCollections, canSeeFinancials, canSeeVerification, universityName } from '../config/site'
 
 type Stats = {
   total_students: number
@@ -65,21 +65,23 @@ export default function AdminDashboard() {
       setLoading(true)
       setError('')
 
-      const canSeeFinancials = role === 'ACCOUNTANT' || role === 'MANAGER' || role === 'SUPER_ADMIN'
-      const canSeeArrears =
-        role === 'ACCOUNTANT' || role === 'COLLECTION_OFFICER' || role === 'MANAGER' || role === 'SUPER_ADMIN'
-      const canSeeVerification = role === 'MANAGER' || role === 'SUPER_ADMIN'
+      // One place states which roles may read which block, so the sidebar, this dashboard and
+      // the RPCs beneath them cannot drift apart. Each helper mirrors the role check inside the
+      // function it gates.
+      const seeFinancials = canSeeFinancials(role)
+      const seeArrears = canManageCollections(role)
+      const seeVerification = canSeeVerification(role)
 
       try {
         // Each block is fetched on its own so that one denied query does not blank the whole
       // dashboard, and so a role that may not see a block gets "not available" rather than zeros.
       const settled = await Promise.allSettled([
-        canSeeFinancials ? rpcOne<Stats>('get_dashboard_stats') : Promise.resolve(null),
-        canSeeArrears ? rpc<Arrear>('list_arrears') : Promise.resolve(null),
-        canSeeVerification
+        seeFinancials ? rpcOne<Stats>('get_dashboard_stats') : Promise.resolve(null),
+        seeArrears ? rpc<Arrear>('list_arrears') : Promise.resolve(null),
+        seeVerification
           ? rpc<Awaiting>('list_applications_awaiting_verification', { p_limit: 25 })
           : Promise.resolve(null),
-        canSeeVerification
+        seeVerification
           ? supabase
               .from('verification_requests')
               .select('id', { count: 'exact', head: true })

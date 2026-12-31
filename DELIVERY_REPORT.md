@@ -321,8 +321,8 @@ historical application is altered.
 3. **No end-to-end SMS, verification or disbursement has been claimed as working.** Nothing in
    this report is based on a live run; there are no mock verification records and no fake
    disbursement rows anywhere in the codebase.
-4. **Nothing has been pushed to GitHub and nothing has been deployed.** The working tree holds all
-   of the above as uncommitted changes against `aa64e59`.
+4. **Nothing has been deployed.** Items 1–3 above were committed and pushed from this working
+   tree in `97317bc`; deployment and the live database apply are still outstanding (see §10.7).
 5. **`CHEQUE` was added to the mandatory-proof list** on the safer-control principle (§4). If you
    want cheques treated as optional, that is a one-line change in `043` and `disbursement.ts`.
 6. **A manager's `VERIFY` writes `student_profiles.verification_status`.** This is the only new
@@ -330,3 +330,148 @@ historical application is altered.
    not just in the UI), it goes through `trusted_write()`, and it never overwrites an existing
    verification's `verified_by`/`verified_at`. It is, however, a change to a guarded table —
    flag it for your security review.
+
+---
+
+## 10. Workflow consistency pass — loan applications and staff (migration 044)
+
+A second pass, taken from reading the whole workflow end to end rather than from a bug report.
+Two things were wrong underneath: the loan-application workflow had a state you could enter and
+not leave, and the staff console described the database's rules in eleven different places, three
+of which had already drifted.
+
+### 10.1 The dead end — `ACTION_REQUIRED`
+
+**What was wrong.** `manager_verify_student()` may reject or request information from any status
+042 permits, which includes `PENDING_ACCOUNTANT`, `RETURNED_TO_ACCOUNTANT`,
+`PENDING_TERMS_APPROVAL`, `TERMS_APPROVED` and `TERMS_ACCEPTED` — the stages at which
+`loan_terms` already exist. The file lands in `ACTION_REQUIRED` with live terms, the student
+resubmits, `resubmit_application()` sends it to `PENDING_LOAN_OFFICER`, and from there nothing can
+move it:
+
+| function | why it refuses |
+|---|---|
+| `forward_application_to_manager()` | *"This application already has terms in progress"* |
+| `accountant_prepare_terms()` | needs `PENDING_ACCOUNTANT` / `RETURNED_TO_ACCOUNTANT` / `DISBURSED` |
+| `manager_decide_application()` | needs `PENDING_MANAGER` |
+
+and no function in the codebase can void or delete a pre-disbursement `loan_terms` row — voiding
+only happens inside `void_disbursement()`, which needs a recorded disbursement first. The only
+ways out were a terminal rejection or a manual database change. The student's own page went on
+offering a resubmit button that led nowhere.
+
+**The fix.** An invariant, not a patched path: **an application in `ACTION_REQUIRED` carries no
+live terms.** Enforced by an `AFTER UPDATE OF status` trigger on `loan_applications`
+(`void_stale_terms_on_action_required()`), so every present and future writer of that status obeys
+it, and backfilled for the rows already stuck.
+
+* Voided: `DRAFT_TERMS`, `PENDING_MANAGER_TERMS`, `APPROVED_TERMS`, `ACCEPTED_BY_STUDENT`.
+* Never touched: `DISBURSED` (money has moved) and `VOIDED` (already terminal).
+* Each void writes a `financial_audit_events` row through `log_financial_event()`, so the
+  accountant's trail shows terms that stopped existing.
+* The trigger function is revoked from `public`/`anon`/`authenticated`, like
+  `log_financial_event()`, and is reachable only from a `SECURITY DEFINER` body.
+* The backfill scopes by status, not by "has terms" — a second tranche in progress on a
+  **disbursed** loan is normal and must survive — and emits one `audit_logs` row per application
+  it actually unstuck, generated from the `UPDATE ... RETURNING` rather than guessed at afterwards.
+
+### 10.2 Two reports counted the wrong statuses
+
+* **`get_dashboard_stats().approved_applications`** is shown in exactly one place, labelled
+  **"Awaiting disbursement"** — and it counted `DISBURSED`, `PAID_OFF` and `CLOSED`, the three
+  states the money has already left in, plus `'APPROVED'`, which nothing has written since 027
+  backfilled it away. Now it counts `PENDING_ACCOUNTANT`, `RETURNED_TO_ACCOUNTANT`,
+  `PENDING_TERMS_APPROVAL`, `TERMS_APPROVED`, `TERMS_ACCEPTED`. The column name and the signature
+  are unchanged, so the page and its TypeScript type keep working. Body otherwise copied verbatim
+  from 029.
+* **`get_applications_by_university().approved`** counted `('APPROVED','DISBURSED')`. `'APPROVED'`
+  has not been a live status since 027, so the filter had silently collapsed to `DISBURSED`: an
+  application the manager had approved, priced, re-approved and accepted was reported as **not
+  approved** because the money had not left the account. It now counts everything past the
+  manager's credit decision. Column headed "Approved" on the reports page.
+
+### 10.3 One status vocabulary, one place
+
+* `LoanWizard.tsx` had its own `OPEN_STATUSES` that also listed `SUBMITTED` and `UNDER_REVIEW` —
+  two statuses no function has written since 027. Deleted; it imports the one in
+  `src/lib/application.ts`, which matches `one_open_application_per_student` exactly.
+* `CLOSED_RECONCILED` was tested for in `Dashboard.tsx` and `LoanWizard.tsx`. It appears in no
+  `CHECK` constraint and no function writes it. Removed from both.
+* **`canStartNewApplication()`** (new, `src/lib/application.ts`) states the server's two rules —
+  the file must be terminal, and no loan may be running — and both the wizard's banner and the
+  dashboard's button now ask it. Previously the dashboard offered "Apply again" to a rejected
+  student who still owed money, while the wizard promised "You can start a new application" for a
+  disbursed file whose loan had not been repaid; each was wrong in the opposite direction.
+* **`isMyTurn()`** (new) replaces the queue marker's eleven-line copy in
+  `AdminLoanApplications.tsx`. A super admin now gets the **union** of the three queues instead of
+  an unconditional `true`, so "Needs your action" no longer appears on closed and rejected files.
+
+### 10.4 Staff console: one list, read by everything
+
+`ADMIN_SECTIONS` in `src/config/site.ts` is now the single description of which role is offered
+which section. `Admin.tsx` renders the sidebar from it **and** guards every route from it (the
+index route was previously unguarded), and `AdminLoans` asks the same question before drawing a
+link into the application file — so a collections officer, who is deliberately not offered
+Applications, is no longer shown a door that bounces them to `/admin`.
+
+The old `NAV` comment in `Admin.tsx` claimed `staff read applications` excluded accountants. That
+stopped being true when **migration 030** widened the policy; the list above it offered
+Applications to accountants anyway. The comment was the thing that had drifted, and it is gone.
+
+Other gates, each now naming the SQL function it mirrors:
+
+| change | was | mirrors |
+|---|---|---|
+| `AdminCollections` action column | deny-list `!== LOAN_OFFICER && !== MARKETING_OFFICER` | `list_arrears`, `mark_loan_defaulted`, `log_reminder`, `queue_sms_reminder` |
+| `AdminRepayments` verification queue | shown to everyone, RPC answers outsiders with an empty set | `list_pending_repayments`, `verify_repayment`, `reverse_repayment` |
+| `AdminDashboard` block gating | three inline role lists | the same three helpers |
+| `AdminSettings` | local `isSuperAdmin`, dead `FULL_ADMIN_ROLES` | shared `isSuperAdmin()` |
+
+**Also added, because the code promised it:**
+
+* **`link_marketing_officer` UI.** The marketing page told admins a login "can be linked from
+  /admin/settings → Staff accounts" — that card has no such control, and `marketing_officers` is
+  read by nothing in the frontend. There is now a **Login** column on the officers table (admin
+  only, `link_marketing_officer()`, with an empty option that detaches). No SQL change: the
+  `admins manage officers` policy from 003 already covers the read.
+* **Suspend / Reactivate on the "Find an account" results.** That search exists to find "the
+  account behind a repayment reference" and then sent you to a second card that only lists staff —
+  so a student account could be found and never changed. Same handler, same confirmations.
+
+### 10.5 Tests
+
+148 → **169** passing. New: `src/config/site.test.ts` (every section list against the role
+vocabulary, no duplicate labels, each predicate against the SQL function it mirrors) and two
+blocks in `application.test.ts` for `canStartNewApplication` / `isTerminalApplication` and
+`isMyTurn`. `npm run verify` = typecheck + 169 tests + build, all green.
+
+### 10.6 Safety properties
+
+`044_workflow_consistency.sql` is additive: no table dropped, no column dropped, no row deleted,
+no type change. The two report functions are `create or replace` with **identical signatures and
+identical bodies apart from one subquery each**, so nothing that calls them changes shape.
+Historical applications, loans, repayments, terms, disbursements and audit rows are preserved.
+
+### 10.7 What still has to happen
+
+1. **`044` has NOT been executed** — same limitation as §9.1: no database is reachable from this
+   machine (`SUPABASE_DB_URL` is not set). Apply `041` → `042` → `043` → `044` in order through
+   the Supabase SQL editor or `node scripts/run-sql.cjs <file>`, then run the five checks in §5 of
+   the migration and confirm: the trigger is installed (5a), **5b returns 0 rows** — that is the
+   dead end, a non-zero count means something is still stuck — `expected` equals `reported` in 5d,
+   and 5e returns 0 rows.
+2. **Read 5c once it has run.** `applications_unstuck_by_044` is the number of students whose
+   resubmit button previously led nowhere; `voids_seen_by_the_trigger` counts the terms the trigger
+   has voided since installation and should stay at the backfill's number until someone uses
+   `REQUEST_INFO` on a file that already has terms.
+3. **Walk one application end to end after applying**, specifically through `REQUEST_INFO` at a
+   terms stage and then a resubmit, to prove the file moves again. That is the only test that
+   exercises the trigger on the real path; §5b proves the state, not the transition.
+4. **`npm run verify` is green as committed**: typecheck + 169 tests + production build.
+5. **The frontend half does not wait for `044`.** §10.3 and §10.4 — the shared status vocabulary,
+   `canStartNewApplication()`, `isMyTurn()`, `ADMIN_SECTIONS` and the staff-console gates — are
+   pure TypeScript and are live the moment this branch is deployed. Only the two report figures in
+   §10.2 and the dead-end fix in §10.1 depend on the migration having run.
+
+Nothing else in this pass is outstanding: no file is left half-edited, no stubbed function, and no
+uncommitted change remains in the working tree.
