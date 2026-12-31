@@ -361,7 +361,7 @@ export const ReadOnly = ({
   <div>
     <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
     <dd className="mt-0.5 text-sm font-medium text-navy">
-      {value?.trim() ? value : <span className="text-slate-400">Not in the register</span>}
+      {value?.trim() ? value : <span className="text-slate-500">Not in the register</span>}
     </dd>
     {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
   </div>

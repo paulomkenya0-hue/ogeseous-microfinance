@@ -1,0 +1,441 @@
+<!doctype html>
+<!-- ==========================================================================================
+  Ogeseous Microfinance Co. Ltd — Homepage reference implementation (Bootstrap 5.3)
+
+  WHAT THIS FILE IS
+  A portable, dependency-light handoff of the redesigned homepage: Navbar, Hero, Trust Strip,
+  Why Choose Us, 01–04 Timeline and Footer, in plain responsive HTML/CSS with Bootstrap's grid,
+  navbar and utilities. It exists so the design can be reviewed, screenshotted and ported without
+  running the React build.
+
+  IT IS NOT THE PRODUCTION STACK. The live product is React 18 + Tailwind 3 + Vite; Bootstrap is
+  deliberately not a dependency of it. Nothing here should be imported into src/.
+
+  DEPENDENCIES: one stylesheet (Bootstrap 5.3, pinned, SRI) + ./design-tokens.css. No JavaScript
+  is required for the layout — the navbar collapse is Bootstrap's own 3KB bundle; if even that is
+  unwanted, delete data-bs-toggle and the nav renders as a stacked list at every width.
+  No web fonts, no icon font, no analytics, no images: the hero is HTML, not a picture.
+  ========================================================================================== -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ogeseous Microfinance Co. Ltd — Empowering Students, Building Futures</title>
+  <meta name="description" content="Ogeseous Microfinance Co. Ltd provides student-focused financial support for eligible university students in Iringa, Tanzania.">
+  <meta name="theme-color" content="#0072bb">
+  <link rel="icon" href="../public/favicon.svg">
+
+  <!-- Tokens first, so Bootstrap's variables are overridden rather than the other way round. -->
+  <link rel="stylesheet" href="./design-tokens.css">
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YcnS/1tGpNMxcp6Hfl8bKx+4oD5+4lM0I4M5"
+    crossorigin="anonymous">
+
+  <style>
+    /* Bootstrap supplies the grid and the collapse; everything below is the brand. */
+
+    body { background: var(--off-white); color: var(--slate-700); }
+
+    a { color: var(--civic-blue); }
+    a:hover { color: var(--civic-blue-deep); }
+
+    /* ---------------------------------------------------------------- navbar */
+    .og-nav {
+      position: sticky; top: 0; z-index: 1030;
+      background: rgba(255, 255, 255, .95);
+      border-bottom: 1px solid var(--line);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+      backdrop-filter: blur(8px);
+    }
+    .og-nav .navbar-brand { padding-block: .5rem; }
+    .og-nav .nav-link {
+      color: var(--slate-700);
+      white-space: nowrap;            /* W6: labels never wrap on one line */
+      padding: .5rem .625rem;
+      font-size: var(--text-sm);
+      border-radius: var(--radius-sm);
+    }
+    .og-nav .nav-link:hover { background: var(--civic-blue-tint); color: var(--civic-blue-deep); }
+    .og-nav .nav-link.active {
+      color: var(--slate-900); font-weight: 600;
+      box-shadow: inset 0 -2px 0 var(--civic-blue);
+    }
+    /* W6: eight items need 1024px. Bootstrap's navbar-expand-lg is exactly that. */
+    .og-wordmark b { display: block; font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: var(--slate-900); line-height: 1.15; }
+    .og-wordmark span { display: block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; color: var(--slate-500); }
+    .og-mark { width: 36px; height: 36px; border-radius: 7px; background: var(--civic-blue); color: #fff;
+               display: grid; place-items: center; font-weight: 800; font-size: 17px; }
+
+    /* ------------------------------------------------------------------ hero */
+    .og-hero { background: var(--banner-gradient); color: #fff; position: relative; overflow: hidden; }
+    .og-hero h1 { font-size: clamp(2.25rem, 5vw, 3rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.06; color: #fff; }
+    .og-eyebrow { display: flex; align-items: center; gap: .75rem; font-size: 12px; font-weight: 600;
+                  text-transform: uppercase; letter-spacing: .18em; color: var(--gold-300); }
+    .og-eyebrow::before { content: ""; width: 2rem; height: 1px; background: var(--gold-500); }
+    .og-lede { color: var(--civic-blue-tint); }        /* 4.57:1 on the lightest gradient stop */
+    .og-hero-note { font-size: 12px; color: var(--civic-blue-tint); }
+
+    /* One clean line (W7): scroll rather than wrap. */
+    .og-pills { display: flex; flex-wrap: nowrap; gap: 1.5rem; overflow-x: auto; white-space: nowrap;
+                list-style: none; padding: 0; margin: 1.75rem 0 0; font-size: var(--text-sm); color: var(--civic-blue-tint); }
+    .og-pills li { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
+    .og-pills .tick { color: var(--gold-300); }
+
+    /* ------------------------------------------------------- glass portal card */
+    .og-glass {
+      background: rgba(255, 255, 255, .9);            /* ≥90%: slate text keeps ~14:1 */
+      border: 1px solid rgba(255, 255, 255, .7);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--slate-900);
+      padding: 1.5rem;
+    }
+    .og-glass .label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; color: var(--slate-500); }
+    .og-glass .appno { font-family: var(--font-monospace, ui-monospace, monospace); font-size: 1.125rem; font-weight: 700; color: var(--slate-900); }
+    .og-chip { background: var(--civic-blue-tint); color: var(--civic-blue-ink); border: 1px solid rgba(0, 114, 187, .25);
+               border-radius: 999px; padding: .25rem .625rem; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .og-progress { height: 6px; background: var(--surface-sunken); border-radius: 999px; overflow: hidden; }
+    .og-progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--civic-blue-deep), var(--civic-blue)); }
+
+    /* ------------------------------------------------------------ trust strip */
+    .og-trust { background: #fff; border-block: 1px solid var(--line); }
+
+    /* -------------------------------------------------------- why choose us */
+    .og-card { background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-card);
+               box-shadow: var(--shadow-card); padding: 1.25rem; height: 100%; position: relative; overflow: hidden; }
+    .og-card::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 4px;
+                       background: linear-gradient(90deg, var(--civic-blue), var(--gold-500)); }
+    .og-card h3 { font-size: 1rem; font-weight: 600; color: var(--slate-900); margin-top: .5rem; }
+    .og-card p { font-size: var(--text-sm); color: var(--slate-700); margin: .5rem 0 0; }
+
+    /* -------------------------------------------------------------- timeline */
+    .og-timeline { position: relative; list-style: none; padding: 0; margin: 0; }
+    .og-timeline::before {                            /* the connecting rule, lg and up only */
+      content: ""; position: absolute; top: 18px; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, var(--gold-300), var(--line) 60%, var(--line));
+      display: none;
+    }
+    @media (min-width: 992px) { .og-timeline::before { display: block; } }
+    .og-step-num {
+      position: relative; z-index: 1; display: inline-grid; place-items: center;
+      min-width: 36px; height: 36px; padding-inline: .5rem; border-radius: var(--radius-sm);
+      background: var(--slate-900); color: #fff; font-size: var(--text-sm); font-weight: 700;
+      font-variant-numeric: tabular-nums; box-shadow: 0 0 0 4px var(--gold-100);
+    }
+    .og-timeline h3 { font-size: 1rem; font-weight: 600; color: var(--slate-900); margin-top: .75rem; }
+    .og-timeline p { font-size: var(--text-sm); color: var(--slate-700); margin-top: .375rem; }
+
+    /* ---------------------------------------------------------------- footer */
+    .og-footer { background: var(--slate-900); color: var(--on-dark); }
+    .og-footer .gold-hairline { height: 2px; background: linear-gradient(90deg, var(--gold-500), var(--gold-300), transparent); }
+    .og-footer h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--gold-300); margin-bottom: .75rem; }
+    .og-footer a { color: var(--on-dark); text-decoration: none; font-size: var(--text-sm); }
+    .og-footer a:hover { color: #fff; text-decoration: underline; }
+    .og-footer p, .og-footer li { font-size: var(--text-sm); color: var(--on-dark-muted); }
+    .og-footer dl div { display: flex; gap: .5rem; margin-bottom: .5rem; }
+    .og-footer dt { width: 6.5rem; flex: 0 0 6.5rem; color: var(--on-dark-muted); font-weight: 400; font-size: var(--text-xs); }
+    .og-footer dd { margin: 0; color: var(--on-dark); font-size: var(--text-xs); word-break: break-word; }
+    .og-footer .unpublished { color: var(--gold-300); }
+    .og-footer .legal { border-top: 1px solid rgba(255, 255, 255, .1); font-size: 12px; color: var(--on-dark-muted); }
+
+    /* --------------------------------------------------------------- a11y */
+    .og-skip { position: absolute; left: -9999px; }
+    .og-skip:focus { left: 1rem; top: 1rem; z-index: 1100; background: #fff; padding: .5rem 1rem;
+                     border-radius: var(--radius-sm); color: var(--slate-900); }
+    :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    @media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+  </style>
+</head>
+
+<body>
+  <a class="og-skip" href="#main">Skip to content</a>
+
+  <!-- ============================================================ NAVBAR -->
+  <header class="og-nav navbar navbar-expand-lg">
+    <div class="container" style="max-width: var(--container);">
+      <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none" href="#" aria-label="Ogeseous Microfinance Co. Ltd">
+        <span class="og-mark" aria-hidden="true">O</span>
+        <span class="og-wordmark"><b>Ogeseous</b><span>Microfinance Co. Ltd</span></span>
+      </a>
+
+      <button class="navbar-toggler border" type="button" data-bs-toggle="collapse"
+              data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Open menu">
+        <span aria-hidden="true">☰</span>
+      </button>
+
+      <div class="collapse navbar-collapse" id="mainNav">
+        <!-- Single line, nowrap, eight items: Home … Register -->
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-1 text-nowrap">
+          <li class="nav-item"><a class="nav-link active" aria-current="page" href="#">Home</a></li>
+          <li class="nav-item"><a class="nav-link" href="#about">About</a></li>
+          <li class="nav-item"><a class="nav-link" href="#how">How It Works</a></li>
+          <li class="nav-item"><a class="nav-link" href="#apply">Apply</a></li>
+          <li class="nav-item"><a class="nav-link" href="#track">Track Application</a></li>
+          <li class="nav-item"><a class="nav-link" href="#contact">Contact</a></li>
+          <li class="nav-item ms-lg-2"><a class="og-btn og-btn-outline" href="#login">Login</a></li>
+          <li class="nav-item"><a class="og-btn og-btn-primary" href="#register">Register</a></li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============================================================ HERO -->
+    <section class="og-hero">
+      <div class="container py-5 py-lg-5" style="max-width: var(--container);">
+        <div class="row align-items-center g-5">
+          <div class="col-lg-6">
+            <p class="og-eyebrow mb-0">Empowering Students, Building Futures</p>
+
+            <!-- White on --banner-dark = 11.9:1; the gradient never gets lighter than
+                 #0072bb, where white still holds 5.10:1. -->
+            <h1 class="mt-3 mb-0">Student Loans for a Brighter Future</h1>
+
+            <!-- brand-50 (#eaf4fb), not white/90: the alpha blend falls to 4.40:1 over the
+                 lightest part of the gradient, the solid token holds 4.57:1. -->
+            <p class="og-lede mt-4 mb-0" style="max-width: 32rem;">
+              Ogeseous Microfinance Co. Ltd provides student-focused financial support designed to
+              help eligible university students pursue their education.
+            </p>
+
+            <div class="d-flex flex-wrap gap-3 mt-4">
+              <a class="og-btn og-btn-gold" href="#apply">Apply for a Loan</a>
+              <a class="og-btn og-btn-ghost-light" href="#how">How it works</a>
+            </div>
+
+            <!-- W7: one clean line; scrolls horizontally instead of ragging into three rows. -->
+            <ul class="og-pills">
+              <li><span class="tick" aria-hidden="true">✓</span> No collateral</li>
+              <li><span class="tick" aria-hidden="true">✓</span> Published repayment schedule</li>
+              <li><span class="tick" aria-hidden="true">✓</span> Track it with your number</li>
+            </ul>
+
+            <p class="og-hero-note mt-4 mb-0">
+              Applying is not approval — a member of staff reviews every application.
+            </p>
+          </div>
+
+          <!-- ---------------------------------------------- glass portal preview -->
+          <div class="col-lg-6">
+            <div class="og-glass">
+              <div class="d-flex justify-content-between align-items-start gap-3">
+                <div class="min-w-0">
+                  <p class="label mb-1">Loan status · portal preview</p>
+                  <p class="appno mb-0 text-truncate">OGS-2026-000184</p>
+                </div>
+                <span class="og-chip">Under review</span>
+              </div>
+
+              <dl class="row g-3 mt-1 mb-0">
+                <div class="col-12">
+                  <dt class="label mb-1">Student record · read-only</dt>
+                  <dd class="mb-0 fw-semibold" style="color: var(--slate-900);">
+                    <span aria-hidden="true" style="color: var(--money-green);">✓</span>
+                    Ruaha Catholic University (RUCU)
+                  </dd>
+                </div>
+                <div class="col-sm-6">
+                  <dt class="label mb-1">Registration no.</dt>
+                  <dd class="mb-0 fw-semibold" style="color: var(--slate-900); font-family: ui-monospace, monospace;">RU/BAFIT/2024/007</dd>
+                </div>
+                <div class="col-sm-6">
+                  <dt class="label mb-1">Documents</dt>
+                  <dd class="mb-0 fw-semibold" style="color: var(--slate-900);">2 of 3 received</dd>
+                </div>
+              </dl>
+
+              <hr class="my-3" style="border-color: var(--line); opacity: 1;">
+
+              <div class="d-flex justify-content-between gap-2" style="font-size: 12px;">
+                <span style="color: var(--slate-500);">Submitted 14 Jan 2026 · under review</span>
+                <span class="fw-semibold" style="color: var(--civic-blue-ink);">Step 6 of 6</span>
+              </div>
+              <div class="og-progress mt-2" role="img" aria-label="Application progress: step 6 of 6">
+                <i style="width: 100%;"></i>
+              </div>
+
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                <p class="mb-0" style="font-size: 12px; color: var(--slate-500);">
+                  Sample preview — no real student data is shown.
+                </p>
+                <a href="#track" style="font-size: 12px; font-weight: 600;">Track an application →</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================== WHY CHOOSE US -->
+    <section id="about" class="container py-5" style="max-width: var(--container);">
+      <h2 class="og-section-title">Why Choose Ogeseous Microfinance Co. Ltd</h2>
+      <span class="og-rule" aria-hidden="true"></span>
+
+      <div class="row g-4">
+        <div class="col-sm-6 col-lg-3">
+          <div class="og-card">
+            <h3>Apply from your phone</h3>
+            <p>Register once and complete a six-step application online. You can stop and come back — nothing is sent until you submit.</p>
+          </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <div class="og-card">
+            <h3>Verified, not self-declared</h3>
+            <p>RUCU students are matched against the university register, so the name, programme and registration number on your file are the register’s own.</p>
+          </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <div class="og-card">
+            <h3>Terms shown before you accept</h3>
+            <p>Amount, repayment period and every installment date are displayed before you accept, and again on your loan page afterwards.</p>
+          </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <div class="og-card">
+            <h3>Trackable with your number</h3>
+            <p>Each application gets a number such as OGS-2026-000184 that you can follow from your account or from the public tracking page.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================== TRUST STRIP -->
+    <!-- Monochrome on purpose: no institution is coloured above another, and no crest is used
+         without a licence. The eligibility disclaimer sits BESIDE the names it qualifies. -->
+    <section class="og-trust" id="track">
+      <div class="container py-4" style="max-width: var(--container);">
+        <div class="row align-items-center g-4">
+          <div class="col-lg-6">
+            <h2 class="mb-2" style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .18em; color: var(--slate-500);">
+              Supported universities
+            </h2>
+            <p class="mb-0" style="font-size: var(--text-sm); color: var(--slate-700);">
+              <strong style="color: var(--slate-900);">Eligibility:</strong>
+              you must be a confirmed student of one of the institutions below and meet Ogeseous
+              Microfinance Co. Ltd requirements. Applying is not approval — a member of staff
+              reviews every application.
+            </p>
+          </div>
+          <div class="col-lg-6">
+            <ul class="d-flex flex-wrap gap-3 list-unstyled m-0">
+              <li class="og-trust-chip"><b>RUCU</b><span>Ruaha Catholic University</span></li>
+              <li class="og-trust-chip"><b>MKWAWA</b><span>Mkwawa University College</span></li>
+              <li class="og-trust-chip"><b>IU</b><span>Iringa University</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================ 01–04 TIMELINE -->
+    <section id="how" class="container py-5" style="max-width: var(--container);">
+      <h2 class="og-section-title">How It Works</h2>
+      <span class="og-rule" aria-hidden="true"></span>
+
+      <ol class="og-timeline row g-4">
+        <li class="col-sm-6 col-lg-3">
+          <span class="og-step-num">01</span>
+          <h3>Create an account</h3>
+          <p>Register once with your name, phone number and a 4-digit PIN. There is no email address to give and no confirmation email or SMS to wait for — sign in straight away, and we confirm your details when we review the application.</p>
+        </li>
+        <li class="col-sm-6 col-lg-3">
+          <span class="og-step-num">02</span>
+          <h3>Find your student record</h3>
+          <p>Enter your registration number and last name. RUCU students are matched against the register and their details come back read-only. If a read-only detail is wrong, staff correct it for you — you cannot edit it yourself, by design.</p>
+        </li>
+        <li class="col-sm-6 col-lg-3">
+          <span class="og-step-num">03</span>
+          <h3>Apply</h3>
+          <p>A six-step form: your record, your contact details, the loan you need, a guarantor, your documents, and a final review. You can stop and come back — nothing reaches Ogeseous Microfinance Co. Ltd until you submit.</p>
+        </li>
+        <li class="col-sm-6 col-lg-3">
+          <span class="og-step-num">04</span>
+          <h3>Track</h3>
+          <p>You are given an application number such as OGS-2026-000184. Follow it with your phone number from the public tracking page: status only, never your name, amount or documents, and repeated attempts are rate-limited.</p>
+        </li>
+      </ol>
+
+      <div class="og-card mt-4" style="background: var(--surface-sunken);">
+        <h3 class="mt-0">After your loan is disbursed</h3>
+        <p>Your loan is divided into monthly installments from the agreed term, each with its own due date. Sign in to see the schedule, what you have paid and what is still outstanding. Payments are applied to the oldest unpaid installment first.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================================================ FOOTER -->
+  <footer class="og-footer" id="contact">
+    <div class="gold-hairline" aria-hidden="true"></div>
+
+    <div class="container py-5" style="max-width: var(--container);">
+      <div class="row g-4">
+        <div class="col-sm-6 col-lg-3">
+          <div class="d-flex align-items-center gap-2">
+            <span class="og-mark" aria-hidden="true">O</span>
+            <span class="og-wordmark">
+              <b style="color: #fff;">Ogeseous</b>
+              <span style="color: var(--gold-300);">Microfinance Co. Ltd</span>
+            </span>
+          </div>
+          <p class="mt-3 mb-2">Empowering Students, Building Futures</p>
+          <p class="mb-0">Student loans for Ruaha Catholic University, Mkwawa University College and Iringa University, subject to confirmation of student status.</p>
+        </div>
+
+        <!-- Structured channels: the label survives an empty value, so the block reads as a
+             directory with gaps rather than one apologetic sentence (W9). -->
+        <div class="col-sm-6 col-lg-3">
+          <h2>Contact &amp; support</h2>
+          <dl class="m-0">
+            <div><dt>Phone</dt><dd class="unpublished">Not published yet</dd></div>
+            <div><dt>Email</dt><dd class="unpublished">Not published yet</dd></div>
+            <div><dt>Office</dt><dd class="unpublished">Not published yet</dd></div>
+            <div><dt>Working hours</dt><dd class="unpublished">Not published yet</dd></div>
+          </dl>
+          <p class="mt-2 mb-0">Prefer a form? <a href="#contact">Write to us</a> and we reply during working hours.</p>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+          <h2>Track &amp; verify</h2>
+          <ul class="list-unstyled m-0">
+            <li class="mb-2"><a href="#apply">Apply for a loan</a></li>
+            <li class="mb-2"><a href="#track">Track an application</a></li>
+            <li class="mb-2"><a href="#verify">Verify a printed application</a></li>
+            <li class="mb-2"><a href="#how">How it works</a></li>
+          </ul>
+          <p class="mt-2 mb-0">Tracking needs your application number plus the phone number on your account. It never displays your name, amount or documents, and repeated attempts are rate-limited.</p>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+          <h2>Site</h2>
+          <ul class="list-unstyled m-0">
+            <li class="mb-2"><a href="#">Home</a></li>
+            <li class="mb-2"><a href="#about">About</a></li>
+            <li class="mb-2"><a href="#how">How It Works</a></li>
+            <li class="mb-2"><a href="#apply">Apply</a></li>
+            <li class="mb-2"><a href="#track">Track Application</a></li>
+            <li class="mb-2"><a href="#contact">Contact</a></li>
+            <li class="mb-2"><a href="#privacy">Privacy Policy</a></li>
+            <li class="mb-2"><a href="#terms">Terms &amp; Conditions</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="legal">
+      <div class="container py-3 d-flex flex-column flex-sm-row justify-content-between gap-1"
+           style="max-width: var(--container);">
+        <span>© Paulo Mkenya · Developed by Paulo Mkenya</span>
+        <span>A private microfinance institution — not a government portal. Applying is not approval; every application is reviewed by a member of staff.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+    crossorigin="anonymous"></script>
+</body>
+</html>

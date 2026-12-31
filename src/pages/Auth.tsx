@@ -88,7 +88,7 @@ export function Login() {
     setErr({})
 
     if (!id.trim()) return setErr({ id: 'Enter your phone number or email address.' })
-    if (!pw) return setErr({ pw: 'Enter your password.' })
+    if (!pw) return setErr({ pw: 'Enter your password or 4-digit PIN.' })
 
     // Both branches are fully validated before setBusy(true), not after. An early return from
     // between setBusy(true) and the await would leave the button disabled for good, with no
@@ -110,7 +110,7 @@ export function Login() {
       if (lookupError || !accountEmail) {
         setBusy(false)
         setErr({
-          form: 'That phone number and password do not match an account.',
+          form: 'That phone number and PIN do not match an account.',
         })
         return
       }
@@ -127,7 +127,7 @@ export function Login() {
       setBusy(false)
       setErr({
         form: isPhoneLogin
-          ? 'That phone number and password do not match an account.'
+          ? 'That phone number and PIN do not match an account.'
           : 'That email and password do not match an account.',
       })
       return
@@ -145,7 +145,7 @@ export function Login() {
       // registered. It is the same message for a wrong password and an unknown identifier.
       setErr({
         form: isPhoneLogin
-          ? 'That phone number and password do not match an account.'
+          ? 'That phone number and PIN do not match an account.'
           : 'That email and password do not match an account.',
       })
       return
@@ -170,7 +170,7 @@ export function Login() {
       // like a broken page.
       return setMsg(
         'Student accounts are identified by phone number, so there is no email address to send a ' +
-          'reset link to. If you have forgotten your PIN, contact the Ogeeseous Microfinance Co. Ltd office and they will ' +
+          'reset link to. If you have forgotten your PIN, contact the Ogeseous Microfinance Co. Ltd office and they will ' +
           'reset it for you.',
       )
     }
@@ -200,7 +200,7 @@ export function Login() {
             autoFocus
           />
         </Field>
-        <Field label="Password" error={err.pw}>
+        <Field label="Password or 4-digit PIN" error={err.pw}>
           <input
             type="password"
             className="input mt-1"
@@ -234,10 +234,11 @@ export function Login() {
       </div>
 
       <p className="mt-4 border-t pt-3 text-xs text-slate-500">
-        Students and Ogeeseous Microfinance Co. Ltd staff sign in here with the same form and go to different places. A
-        student signs in with their phone number; staff sign in with their email address. A staff
-        member lands on the admin console; a student lands on their dashboard. If a signed-in person
-        lands in the wrong one, they are simply sent to the other.
+        Students and Ogeseous Microfinance Co. Ltd staff sign in here with the same form and go to different places. A
+        student signs in with their phone number and 4-digit PIN; a staff member signs in with their
+        email address and password. A staff member lands on the admin console; a student lands on
+        their dashboard. If a signed-in person lands in the wrong one, they are simply sent to the
+        other.
       </p>
     </Box>
   )
@@ -260,7 +261,7 @@ export function Login() {
  *     afterwards names the exact setting and path rather than leaving the student stuck on a page
  *     that says their account exists but will not let them in.
  *
- * The confirmation step was never worth much here in the first place: Ogeeseous Microfinance Co. Ltd checks who a student
+ * The confirmation step was never worth much here in the first place: Ogeseous Microfinance Co. Ltd checks who a student
  * is against the RUCU register inside the application wizard, so a confirmed inbox proves nothing
  * the register has not already proved.
  *

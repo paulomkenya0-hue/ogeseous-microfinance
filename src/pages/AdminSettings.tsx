@@ -135,13 +135,13 @@ const SMS_FIELDS: Field[] = [
 /**
  * The two rules the application wizard asks about on every run.
  *
- * They are settings rather than constants because they are policy, not engineering: Ogeeseous Microfinance Co. Ltd
+ * They are settings rather than constants because they are policy, not engineering: Ogeseous Microfinance Co. Ltd
  * decides whether a guarantor is needed and which documents a student must attach. Both are read by
  * the database at submission time, so changing them here changes what the server accepts — there is
  * no second copy in the frontend to fall out of step.
  *
  * TODO(OGESEOUS): the values below are the defaults migration 014 installed, chosen to be the
- * stricter of the plausible options. Neither has been confirmed by Ogeeseous Microfinance Co. Ltd. Turning
+ * stricter of the plausible options. Neither has been confirmed by Ogeseous Microfinance Co. Ltd. Turning
  * `guarantor_required` off does not stop a student filling one in; it only stops the wizard
  * refusing to submit without one.
  */
@@ -393,7 +393,7 @@ export default function AdminSettings() {
           <Card title="Repayment terms and interest">
             {grouped(TERMS_FIELDS)}
             <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-              These ship with defaults that Ogeeseous Microfinance Co. Ltd has NOT yet confirmed. Setting an interest rate
+              These ship with defaults that Ogeseous Microfinance Co. Ltd has NOT yet confirmed. Setting an interest rate
               is a commercial and legal decision — including, in Tanzania, whether and how the
               institution is permitted to charge it, and on which convention. Confirm both before
               leaving a non-zero rate here.
@@ -439,7 +439,7 @@ export default function AdminSettings() {
             {history.map((h) => (
               <tr key={h.id} className="border-b last:border-0">
                 <td className="py-2 pr-3 font-mono text-xs">{h.entity_id ?? '—'}</td>
-                <td className="py-2 pr-3">{h.metadata?.value || <span className="text-slate-400">empty</span>}</td>
+                <td className="py-2 pr-3">{h.metadata?.value || <span className="text-slate-500">empty</span>}</td>
                 <td className="py-2 pr-3 text-xs text-slate-500">{dateTime(h.created_at)}</td>
                 <td className="py-2 pr-3 text-xs text-slate-500">
                   {h.actor_id ? h.actor_id.slice(0, 8) : 'system'}
@@ -487,7 +487,7 @@ export default function AdminSettings() {
                     <td className="py-2 pr-3 text-xs">{Number(p.outstanding).toLocaleString('en-TZ')}</td>
                     <td className="py-2 pr-3">
                       {p.id === session?.user.id ? (
-                        <span className="text-xs text-slate-400">You</span>
+                        <span className="text-xs text-slate-500">You</span>
                       ) : p.status === 'ACTIVE' ? (
                         <button
                           className="btn border border-red-300 px-2 py-1 text-xs text-red-700"
@@ -545,7 +545,7 @@ export default function AdminSettings() {
                         from here at all. */}
                     <td className="py-2 pr-3">
                       {p.id === session?.user.id ? (
-                        <span className="text-xs text-slate-400">You</span>
+                        <span className="text-xs text-slate-500">You</span>
                       ) : p.status === 'ACTIVE' ? (
                         <button
                           className="btn border border-red-300 px-2 py-1 text-xs text-red-700"
@@ -571,7 +571,7 @@ export default function AdminSettings() {
           </Card>
         </>
       ) : (
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-slate-500">
           Staff accounts are administered by a super admin. Ask one to grant or revoke a role.
         </p>
       )}

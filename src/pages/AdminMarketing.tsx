@@ -235,7 +235,7 @@ export default function AdminMarketing() {
                     {isAdmin && (
                       <td className="py-2 pr-3">
                         {accounts.length === 0 && !linkedId ? (
-                          <span className="text-xs text-slate-400">
+                          <span className="text-xs text-slate-500">
                             No Marketing Officer logins yet
                           </span>
                         ) : (

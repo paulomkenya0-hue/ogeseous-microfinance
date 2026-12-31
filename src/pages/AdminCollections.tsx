@@ -175,7 +175,7 @@ export default function AdminCollections() {
                       </button>
                     </div>
                   ) : (
-                    <span className="text-xs text-slate-400">Read only</span>
+                    <span className="text-xs text-slate-500">Read only</span>
                   )}
                 </td>
               </tr>

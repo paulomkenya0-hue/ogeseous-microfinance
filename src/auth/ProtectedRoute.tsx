@@ -34,7 +34,7 @@ export default function ProtectedRoute({ area }: { area: 'student' | 'admin' }) 
       <Centred>
         <h1 className="text-xl font-bold text-navy">Account unavailable</h1>
         <p className="mt-2 max-w-sm text-sm text-slate-600">
-          This account is not active. If you think that is wrong, contact Ogeeseous Microfinance Co. Ltd.
+          This account is not active. If you think that is wrong, contact Ogeseous Microfinance Co. Ltd.
         </p>
         <Link className="btn-blue mt-4" to="/">
           Go home

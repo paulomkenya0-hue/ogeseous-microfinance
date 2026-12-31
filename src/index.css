@@ -3,6 +3,63 @@
 @tailwind utilities;
 
 /* ---------------------------------------------------------------------------------------
+   Design tokens (CSS custom properties)
+   ---------------------------------------------------------------------------------------
+   The same decisions as tailwind.config.js, written as variables so that anything outside the
+   Tailwind pipeline can share them: inline SVG, the print stylesheet, the email template, and
+   the standalone Bootstrap 5 reference page in docs/ui-redesign/.
+
+   Every foreground/background pair below is checked to WCAG 2.1 AA:
+     --civic-blue  #0072bb  white on it 5.10:1 · it on white 5.10:1
+     --civic-blue-deep #005b95  white on it 7.16:1
+     --slate-900   #0e2438  on --off-white 15.8:1
+     --slate-700   #334155  on --off-white 9.8:1
+     --gold-700    #8a6a1f  on white 5.04:1   ← the only gold safe for text on light
+     --money-green #15803d  white on it 5.01:1
+   Champagne gold light shades (--gold-500/--gold-300) are decorative: rules, numerals on dark,
+   focus highlights. Never run body copy in them.
+   --------------------------------------------------------------------------------------- */
+:root {
+  /* Surfaces */
+  --off-white: #f7f9fc;
+  --surface-card: #ffffff;
+  --line: #e2e8f0;
+
+  /* Typography — accessible dark slate */
+  --slate-900: #0e2438;
+  --slate-700: #334155;
+  --slate-500: #64748b;
+
+  /* Royal civic blue — primary accent */
+  --civic-blue: #0072bb;
+  --civic-blue-deep: #005b95;
+  --civic-blue-tint: #eaf4fb;
+
+  /* Champagne gold — luxury hierarchy */
+  --gold-700: #8a6a1f;
+  --gold-500: #c6a15b;
+  --gold-300: #e8d5a3;
+  --gold-100: #f7efe0;
+
+  /* Money green — figures that moved, nothing else */
+  --money-green: #15803d;
+
+  /* Status */
+  --amber-tint: #fffbeb;
+  --amber-ink: #92400e;
+  --red-tint: #fef2f2;
+  --red-ink: #991b1b;
+
+  /* Radii and elevation */
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -22px rgba(15, 23, 42, 0.45);
+  --shadow-glass: 0 24px 60px -30px rgba(8, 25, 43, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+
+  /* Motion */
+  --focus-ring: 0 0 0 3px rgba(0, 114, 187, 0.35);
+}
+
+/* ---------------------------------------------------------------------------------------
    Base
    ---------------------------------------------------------------------------------------
    Everything here is deliberately small. The pages are the design system's customers, and a
@@ -30,11 +87,19 @@
     @apply text-navy;
   }
 
-  /* A visible focus ring on everything keyboard-reachable. Pages that style their own focus
-     state (.input, .btn) win because utilities outrank the base layer — this is the floor for
+  /* A visible focus ring on everything keyboard-reachable. Solid civic blue, not a 40% tint:
+     #0072bb at 40% over white measures 1.81:1, which fails WCAG 1.4.11 (3:1 for focus
+     indicators); the solid ring measures 5.10:1. Pages that style their own focus state
+     (.input, .btn) win because utilities outrank the base layer — this is the floor for
      everything that does not. */
   :focus-visible {
-    @apply outline-none ring-2 ring-brand/40 ring-offset-2 ring-offset-white;
+    @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-white;
+  }
+
+  /* Anchored sections (#why) must not land under the sticky header. */
+  section[id],
+  div[id] {
+    scroll-margin-top: 5rem;
   }
 
   ::selection {
@@ -77,18 +142,34 @@
   .btn {
     @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-5 py-2.5
            text-sm font-semibold transition duration-150
-           focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2
+           focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2
            focus-visible:ring-offset-white
            active:translate-y-px
            disabled:pointer-events-none disabled:opacity-50;
   }
 
+  /* Civic blue is the one colour that means "this advances your file". Green used to fill this
+     role and failed AA at 3.3:1 with white text; #0072bb passes at 5.10:1. */
   .btn-primary {
-    @apply btn bg-accent text-white shadow-sm hover:bg-accent-700;
+    @apply btn bg-brand text-white shadow-sm hover:bg-brand-700;
   }
 
+  /* Legacy alias. Kept because a hundred call sites name it, and a rename that touches every
+     button buys nothing: it is the same civic blue, chosen once, above. */
   .btn-blue {
-    @apply btn bg-navy text-white shadow-sm hover:bg-brand;
+    @apply btn bg-brand text-white shadow-sm hover:bg-brand-700;
+  }
+
+  /* Champagne-gold action, for use ONLY on the dark civic banner where gold reads as hierarchy
+     rather than decoration. Dark slate on #e8d5a3 = 10.5:1. */
+  .btn-gold {
+    @apply btn bg-gold-300 text-navy shadow-sm hover:bg-gold-100;
+  }
+
+  /* Outline action for a dark surface: white text at 11.9:1 on the banner, no fill to compete
+     with the gold primary beside it. */
+  .btn-ghost-light {
+    @apply btn border border-white/60 bg-white/5 text-white hover:bg-white/15;
   }
 
   .btn-outline {
@@ -106,6 +187,14 @@
 
   .card {
     @apply rounded-card bg-white p-5 shadow-card ring-1 ring-slate-200/70 sm:p-6;
+  }
+
+  /* The hero's portal preview. `bg-white/90` over the civic banner lands around #e9f1f8, on
+     which slate text keeps 14:1 — the glass look never borrows contrast from the photograph
+     underneath it, because there is no photograph underneath it. One backdrop-blur layer, not a
+     stack of them: blur is the most expensive paint operation on a low-end phone. */
+  .card-glass {
+    @apply rounded-card border border-white/70 bg-white/90 p-5 shadow-glass backdrop-blur-md sm:p-6;
   }
 
   .input {

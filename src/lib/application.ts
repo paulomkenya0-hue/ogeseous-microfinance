@@ -37,12 +37,12 @@ export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number]
 // ---------------------------------------------------------------------------------------
 // Which university a student says they attend decides how step 1 behaves.
 //
-// Ruaha Catholic University is the only institution Ogeeseous Microfinance Co. Ltd holds a register for
+// Ruaha Catholic University is the only institution Ogeseous Microfinance Co. Ltd holds a register for
 // (public.rucu_students). Its students are found by registration number and last name, and their
 // name, registration number, programme and year of study are then read-only because they come from
 // the register rather than from the keyboard.
 //
-// The other two have no register with Ogeeseous Microfinance Co. Ltd, so their students enter their own details and staff
+// The other two have no register with Ogeseous Microfinance Co. Ltd, so their students enter their own details and staff
 // confirm them during review. That is a weaker claim on purpose, and it is recorded as
 // SELF_DECLARED, which is why the confirmed panel words the two differently.
 //
@@ -96,19 +96,19 @@ export const STATUS_LABEL: Record<string, string> = {
 /** One line a student can read on their dashboard without having to ask the office. */
 export const STATUS_EXPLAIN: Record<string, string> = {
   NOT_APPLIED: 'You have not started an application yet.',
-  DRAFT: 'Saved but NOT submitted. Ogeeseous Microfinance Co. Ltd cannot see it and it is not being reviewed.',
+  DRAFT: 'Saved but NOT submitted. Ogeseous Microfinance Co. Ltd cannot see it and it is not being reviewed.',
   SUBMITTED: 'Received. It is in the queue for a loan officer.',
   UNDER_REVIEW: 'A loan officer is assessing your application. Nothing is needed from you right now.',
   PENDING_LOAN_OFFICER: 'A loan officer is assessing your application. Nothing is needed from you right now.',
   RETURNED_TO_LOAN_OFFICER: 'The manager sent this back to the loan officer for a fresh assessment.',
-  ACTION_REQUIRED: 'Ogeeseous Microfinance Co. Ltd needs something from you before this can move on. See the note below.',
+  ACTION_REQUIRED: 'Ogeseous Microfinance Co. Ltd needs something from you before this can move on. See the note below.',
   PENDING_MANAGER: 'The loan officer has forwarded it. A manager is considering it now.',
   PENDING_ACCOUNTANT: 'The manager approved it. The accountant is preparing your loan terms.',
   RETURNED_TO_ACCOUNTANT: 'The manager asked the accountant to correct the loan terms.',
   PENDING_TERMS_APPROVAL: 'The accountant has prepared your terms and the manager is reviewing them.',
   TERMS_APPROVED: 'Your loan terms are ready. Open your application to read them and accept or decline them.',
   TERMS_ACCEPTED: 'You accepted the terms. The accountant will disburse the money.',
-  APPROVED: 'Approved and waiting for disbursement. Ogeeseous Microfinance Co. Ltd will contact you.',
+  APPROVED: 'Approved and waiting for disbursement. Ogeseous Microfinance Co. Ltd will contact you.',
   REJECTED: 'Not approved. The reason is shown below.',
   DISBURSED: 'The money has been sent. See your loan for the repayment schedule.',
   PAID_OFF: 'Every installment is paid. The accountant is doing the final reconciliation.',

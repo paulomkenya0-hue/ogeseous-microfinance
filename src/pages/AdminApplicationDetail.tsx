@@ -1055,7 +1055,7 @@ export default function AdminApplicationDetail() {
         !app.income_source &&
         app.has_financial_support === null ? (
           <p className="text-sm text-slate-500">
-            Nothing recorded. This application was made after Ogeeseous Microfinance Co. Ltd stopped
+            Nothing recorded. This application was made after Ogeseous Microfinance Co. Ltd stopped
             asking what a student earns, so no figures were collected and none are required.
           </p>
         ) : (
@@ -1343,7 +1343,7 @@ export default function AdminApplicationDetail() {
             ))}
           </ol>
         )}
-        <p className="mt-3 text-xs text-slate-400">
+        <p className="mt-3 text-xs text-slate-500">
           Created {dateTime(app.created_at)} · last updated {dateTime(app.updated_at)}
         </p>
       </Card>

@@ -724,7 +724,7 @@ export default function AdminRepayments() {
                           </button>
                         )
                       ) : (
-                        <span className="text-xs text-slate-400">—</span>
+                        <span className="text-xs text-slate-500">—</span>
                       )}
 
                       {role === 'SUPER_ADMIN' && r.status === 'VERIFIED' && !r.reversed_at && (
@@ -777,7 +777,7 @@ export default function AdminRepayments() {
         </Card>
       )}
 
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-500">
         A payment is never confirmed twice, and nobody verifies, rejects or reverses a payment they
         submitted themselves. Corrections are reversal entries; nothing is deleted.
       </p>

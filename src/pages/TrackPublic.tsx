@@ -80,11 +80,12 @@ export default function TrackPublic() {
     <div className="mx-auto max-w-xl px-4 py-12">
       <PageHeader
         title="Track an application"
-        subtitle="Enter the application number and the phone number you applied with. Nothing else about the file is shown here."
+        subtitle="Status only: this page never shows your name, amount, registration number or documents, and repeated attempts are rate-limited to protect every student's file."
       />
       <p className="mt-1 text-sm text-slate-600">
-        Enter your application number together with the phone number on your account. You do not need
-        to be signed in.
+        Enter your application number together with the phone number on your account — both are
+        required, so a forwarded screenshot of a receipt cannot be used to look up a file. You do
+        not need to be signed in.
       </p>
 
       <form onSubmit={lookup} className="card mt-5 space-y-3" noValidate>
@@ -127,8 +128,10 @@ export default function TrackPublic() {
             check that you are using the phone number on the account you applied with.
           </p>
           <p className="mt-2 text-sm text-slate-600">
-            If it still does not match, call or visit the Ogeeseous Microfinance Co. Ltd office rather than trying again:
-            after many attempts this page stops answering for a while.
+            If it still does not match, stop and contact Ogeseous Microfinance Co. Ltd instead of
+            trying again: repeated attempts are rate-limited to protect every student's file. Use
+            the contact form or call the office, and a member of staff will check your application
+            number for you.
           </p>
         </div>
       )}
@@ -177,14 +180,16 @@ export default function TrackPublic() {
 
           {result.action_required && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              Ogeeseous Microfinance Co. Ltd has asked you for something before this application can move on. Sign in to
+              Ogeseous Microfinance Co. Ltd has asked you for something before this application can move on. Sign in to
               your account, or call the office, to see what.
             </div>
           )}
 
-          <p className="text-xs text-slate-400">
-            This page deliberately does not show the amount, your name, your registration number or
-            your documents.
+          <p className="text-xs text-slate-500">
+            This page deliberately shows only a status, two dates, your initials and how many
+            documents are outstanding — never the amount, your full name, your registration number
+            or your documents. Nothing here is a decision; approval is always recorded by a member
+            of staff.
           </p>
         </div>
       )}

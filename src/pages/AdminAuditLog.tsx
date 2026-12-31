@@ -137,7 +137,7 @@ export default function AdminAuditLog() {
         )}
       </Card>
 
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-500">
         An entry is written for every sensitive action, including failed attempts to change a
         verified identity. Use the action filter to trace one loan end to end: LOAN DISBURSED →
         REPAYMENT RECORDED → REPAYMENT REVERSED.

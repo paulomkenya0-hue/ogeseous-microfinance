@@ -173,7 +173,7 @@ export default function AdminReports() {
                       <td className="py-2 pr-3">
                         {BUCKET_LABELS[row.bucket] ?? row.bucket}
                         {row.bucket === 'CURRENT' && (
-                          <span className="ml-2 text-xs text-slate-400">not yet due</span>
+                          <span className="ml-2 text-xs text-slate-500">not yet due</span>
                         )}
                       </td>
                       <td className="py-2 pr-3">{row.loans}</td>
@@ -302,7 +302,7 @@ export default function AdminReports() {
                         )}
                       </td>
                       <td className="py-2 pr-3 text-sm">
-                        {row.phone ?? <span className="text-slate-400">no phone</span>}
+                        {row.phone ?? <span className="text-slate-500">no phone</span>}
                         {row.email && <span className="block text-xs text-slate-500">{row.email}</span>}
                       </td>
                       <td className="py-2 pr-3">{row.university ?? '—'}</td>

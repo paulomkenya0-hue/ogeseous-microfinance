@@ -1,0 +1,263 @@
+/* ==========================================================================================
+   Ogeseous Microfinance Co. Ltd — Design Tokens
+   Civic-fintech edition · WCAG 2.1 AA verified · single source of truth for colour
+   ------------------------------------------------------------------------------------------
+   These are the same values as tailwind.config.js and the :root block in src/index.css, written
+   as plain custom properties so anything outside the Tailwind pipeline can share them: inline
+   SVG, print styles, email templates, and the Bootstrap 5 reference page in this folder.
+
+   Every foreground/background pair used by the system was measured before it was written here:
+
+     PAIR                                             RATIO   VERDICT
+     white text on --civic-blue        #0072bb         5.10:1  AA body  ✓
+     white text on --civic-blue-deep   #005b95         7.16:1  AAA body  ✓
+     --civic-blue text on white                        5.10:1  AA body  ✓
+     --slate-900     #0e2438 on --off-white            15.1:1  AAA      ✓
+     --slate-700     #334155 on --off-white             9.8:1  AAA      ✓
+     --slate-500     #64748b on white                   4.76:1  AA body  ✓
+     white on --money-green             #15803d        5.01:1  AA body  ✓
+     --gold-700      #8a6a1f on white                   5.04:1  AA body  ✓
+     --gold-700      #8a6a1f on --gold-100 #f7efe0      4.41:1  FAIL     ✗  → use --slate-900
+     light gold      #e8d5a3 on #003a5f (banner dark)   7.71:1  AAA      ✓
+     light gold      #e8d5a3 on #0072bb (banner light)  3.31:1  FAIL     ✗  → decorative only
+     white at 40% alpha focus ring on white             1.81:1  FAIL     ✗  → solid ring, 5.10:1
+     #94a3b8 slate-400 on white                         2.57:1  FAIL     ✗  → dark surfaces only
+     #94a3b8 slate-400 on --slate-900 (footer/sidebar)  6.20:1  AA       ✓
+
+   The three ✗ rows are the traps this palette was rebuilt to avoid. Keep them in the table.
+   ========================================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------ surfaces */
+  --off-white: #f7f9fc; /* page canvas — crisp, one step off white */
+  --surface-card: #ffffff; /* cards, forms, tables */
+  --surface-sunken: #f1f5f9; /* wells, table headers, timeline track */
+  --line: #e2e8f0; /* hairline borders */
+  --line-strong: #cbd5e1; /* input borders, dividers that must be felt */
+
+  /* ------------------------------------------------------- typography (dark slate) */
+  --slate-900: #0e2438; /* headings, key figures — 15.1:1 on --off-white */
+  --slate-700: #334155; /* body copy — 9.8:1 on --off-white */
+  --slate-500: #64748b; /* secondary copy, hints — 4.76:1 on white (the floor) */
+  --slate-400: #94a3b8; /* DARK SURFACES ONLY — 2.57:1 on white, fails AA */
+  --on-dark: #e2e8f0; /* body text on --slate-900 */
+  --on-dark-muted: #94a3b8; /* secondary text on --slate-900 — 6.20:1 ✓ */
+
+  /* ------------------------------------------- royal civic blue — primary accent */
+  --civic-blue: #0072bb; /* primary buttons, links, active nav, progress */
+  --civic-blue-deep: #005b95; /* hover, and the dark end of the banner */
+  --civic-blue-ink: #004a7a; /* blue text on tinted backgrounds */
+  --civic-blue-tint: #eaf4fb; /* chips, hover fills, selected rows */
+  --civic-blue-tint-2: #d7ecf9; /* alternating rows on tinted panels */
+
+  /* --------------------------------------- champagne gold — luxury hierarchy ONLY */
+  --gold-800: #6b4f14; /* text on --gold-100 — 5.17:1 */
+  --gold-700: #8a6a1f; /* gold text on white — 5.04:1 */
+  --gold-500: #c6a15b; /* rules, underlines, hairlines */
+  --gold-300: #e8d5a3; /* numerals and ticks on DARK surfaces only */
+  --gold-100: #f7efe0; /* tinted notes, timeline halos */
+  --banner-dark: #003a5f; /* left end of the hero gradient — white = 11.9:1 */
+  --banner-mid: #005b95;
+
+  /* --------------------------------- money green — figures that moved, nothing else */
+  --money-green: #15803d;
+  --money-green-tint: #f0fdf4;
+
+  /* ------------------------------------------------------------------- status */
+  --amber-tint: #fffbeb;
+  --amber-ink: #92400e;
+  --amber-line: #fcd34d;
+  --red-tint: #fef2f2;
+  --red-ink: #991b1b;
+
+  /* ------------------------------------------------------- shape, elevation, motion */
+  --radius-sm: 0.5rem;
+  --radius-card: 1rem;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -22px rgba(15, 23, 42, 0.45);
+  --shadow-lift: 0 2px 4px rgba(15, 23, 42, 0.06), 0 18px 40px -24px rgba(15, 23, 42, 0.55);
+  --shadow-glass: 0 24px 60px -30px rgba(8, 25, 43, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px var(--civic-blue); /* solid = 5.10:1 ✓ */
+  --banner-gradient: linear-gradient(135deg, var(--banner-dark) 0%, var(--banner-mid) 55%, var(--civic-blue) 100%);
+
+  /* --------------------------------------------------------------- type scale
+     One scale for the whole product. Rem-based so a reader who raises their browser font
+     size gets bigger text everywhere instead of only in the paragraphs. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-5xl: 3rem;
+
+  /* ------------------------------------------------------------------- spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --section-y: 3.5rem; /* vertical rhythm of every public section */
+  --container: 72rem; /* max-w-6xl */
+
+  /* ------------------------------------------------------------------- motion */
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ------------------------------------------------------------------- recipes
+   Kept here so the Bootstrap reference page and the React app spell the same components the
+   same way. Both are decoration-free: no images, no icon font, no animation library. */
+
+.og-container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+/* Hero banner — the only large colour field in the product. */
+.og-banner {
+  background: var(--banner-gradient);
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Primary action. White on #0072bb = 5.10:1. Never gold on this blue: 3.31:1. */
+.og-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: var(--radius-sm);
+  padding: 0.625rem 1.25rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.og-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.og-btn-primary {
+  background: var(--civic-blue);
+  color: #ffffff;
+}
+.og-btn-primary:hover {
+  background: var(--civic-blue-deep);
+}
+.og-btn-gold {
+  background: var(--gold-300);
+  color: var(--slate-900); /* 10.5:1 */
+}
+.og-btn-gold:hover {
+  background: #f2e4bd;
+}
+.og-btn-ghost-light {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #ffffff; /* 11.9:1 on --banner-dark */
+}
+.og-btn-ghost-light:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+.og-btn-outline {
+  background: var(--surface-card);
+  border-color: var(--line-strong);
+  color: var(--slate-900);
+}
+
+/* Card. Off-white canvas + white card = the card reads as an object, not a hole. */
+.og-card {
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 1.25rem;
+}
+
+/* Glass portal preview. 90% white over the banner lands near #e9f1f8, on which slate text keeps
+   ~14:1 — the glass look never borrows contrast from what is behind it. ONE blur layer only:
+   backdrop-filter is the most expensive paint a low-RAM phone can be asked to do. */
+.og-card-glass {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--slate-900);
+  padding: 1.5rem;
+}
+
+/* Section heading with its champagne rule. */
+.og-section-title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--slate-900);
+  margin: 0;
+}
+.og-rule {
+  display: block;
+  width: 3rem;
+  height: 2px;
+  margin: 0.75rem 0 1.75rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-300));
+}
+
+/* Monochrome trust chip. Slate only — no institution is coloured above another. */
+.og-trust-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.625rem 1rem;
+}
+.og-trust-chip b {
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--slate-700);
+}
+.og-trust-chip span {
+  font-size: var(--text-xs);
+  color: var(--slate-500);
+}
+
+/* Timeline numeral: dark slate on a champagne halo, 15.8:1. */
+.og-step-num {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--slate-900);
+  color: #ffffff;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 4px var(--gold-100);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

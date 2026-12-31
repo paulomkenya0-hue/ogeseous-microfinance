@@ -27,12 +27,12 @@ describe('describeError', () => {
     // The shape PostgREST actually returns. It has no prototype, so `instanceof Error` is false
     // and the previous String(e) fallback printed the literal text "[object Object]".
     const postgrest = {
-      message: 'You already have an application with Ogeeseous Microfinance Co. Ltd.',
+      message: 'You already have an application with Ogeseous Microfinance Co. Ltd.',
       code: 'P0001',
       details: null,
       hint: null,
     }
-    expect(describeError(postgrest)).toBe('You already have an application with Ogeeseous Microfinance Co. Ltd.')
+    expect(describeError(postgrest)).toBe('You already have an application with Ogeseous Microfinance Co. Ltd.')
     expect(describeError(postgrest)).not.toBe('[object Object]')
   })
 

@@ -6,16 +6,38 @@ import { isEmail, isPhone } from '../lib/validate'
 
 const Sec = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="mx-auto max-w-6xl px-4 py-14 md:py-16">
-    <h2 className="mb-7 text-2xl font-bold tracking-tight text-navy sm:text-3xl">{title}</h2>
+    <h2 className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">{title}</h2>
+    {/* One champagne-gold rule under every section heading: the luxury accent, at a size that
+        never competes with the heading it belongs to. */}
+    <span
+      aria-hidden="true"
+      className="mt-3 mb-7 block h-0.5 w-12 rounded-full bg-gradient-to-r from-gold-500 to-gold-300"
+    />
     {children}
   </section>
 )
 
+/**
+ * "Why choose us", written as four claims a reader can check against the product rather than
+ * four adjectives. Each line maps to something the system demonstrably does.
+ */
 const FEATURES: [string, string][] = [
-  ['Easy application', 'Register and apply online from your account.'],
-  ['Secure and reliable', 'Accounts are protected with authenticated access, and verified details cannot be edited by the applicant.'],
-  ['Student focused', 'Services designed around the needs of university students.'],
-  ['Transparent process', 'Clear steps, a published repayment schedule, and an application you can check with its verification code.'],
+  [
+    'Apply from your phone',
+    'Register once and complete a six-step application online. You can stop and come back — nothing is sent until you submit.',
+  ],
+  [
+    'Verified, not self-declared',
+    'RUCU students are matched against the university register, so the name, programme and registration number on your file are the register’s own.',
+  ],
+  [
+    'Terms shown before you accept',
+    'Amount, repayment period and every installment date are displayed before you accept, and again on your loan page afterwards.',
+  ],
+  [
+    'Trackable with your number',
+    'Each application gets a number such as OGS-2026-000184 that you can follow from your account or from the public tracking page.',
+  ],
 ]
 
 /**
@@ -24,100 +46,178 @@ const FEATURES: [string, string][] = [
  * "Register, Verify, Apply, Track", which promised a separate verification upload that is now step 1
  * of the application itself — and a student who read it would have gone looking for a page that no
  * longer exists.
+ *
+ * Step 01 says plainly that there is no email confirmation step, because a student who expects one
+ * will otherwise sit and wait for an email that is never coming. Step 02 explains who corrects a
+ * read-only field, because "you cannot edit this" without a route to a fix reads as a dead end.
  */
 const STEPS: [string, string, string][] = [
-  ['01', 'Create an account', 'Register once with your name, email address, phone number and a password. There is no email confirmation step.'],
-  ['02', 'Find your student record', 'Enter your registration number and last name. RUCU students are matched against the register and their name, programme and year come back read-only. Students of the other universities enter their own details, and staff confirm them during review.'],
-  ['03', 'Apply', 'A six-step form: your record, your contact details, the loan you need, a guarantor, your documents, and a final review. You can stop and come back — nothing reaches Ogeeseous Microfinance Co. Ltd until you submit.'],
-  ['04', 'Track', 'You are given an application number such as OGS-2026-000184. Follow it from your account, or from the public tracking page using that number together with your phone number.'],
+  [
+    '01',
+    'Create an account',
+    'Register once with your name, phone number and a 4-digit PIN. There is no email address to give and no confirmation email or SMS to wait for — sign in straight away, and we confirm your details when we review the application.',
+  ],
+  [
+    '02',
+    'Find your student record',
+    'Enter your registration number and last name. RUCU students are matched against the register and their name, programme and year come back read-only. Students of Mkwawa University College and Iringa University enter their own details, which staff confirm. If a read-only detail is wrong, staff correct it for you — you cannot edit it yourself, by design.',
+  ],
+  [
+    '03',
+    'Apply',
+    'A six-step form: your record, your contact details, the loan you need, a guarantor, your documents, and a final review. You can stop and come back — nothing reaches Ogeseous Microfinance Co. Ltd until you submit.',
+  ],
+  [
+    '04',
+    'Track',
+    'You are given an application number such as OGS-2026-000184. Follow it from your account, or from the public tracking page with that number and your phone number. The public page shows status only — never your name, amount or documents — and repeated attempts are rate-limited.',
+  ],
 ]
-
-/**
- * The first two letters of a university code, for the card where no logo has been supplied.
- *
- * A literal "LOGO" in a dashed circle reads as an unfinished page. Two letters from the code
- * the student already knows — RUCU, SUZA — identify the institution honestly, and cost nothing
- * to maintain when a real logo is added later.
- */
-const monogram = (code: string): string =>
-  code
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase() || 'U'
 
 export function Home() {
   return (
     <>
-      <section className="relative overflow-hidden bg-gradient-to-br from-navy-900 via-navy to-brand text-white">
+      {/* --------------------------------------------------------------------------------
+          Hero. The civic-blue banner carries the headline, and the right column is a glass
+          portal preview instead of a poster graphic: the product, at a glance, with a sample
+          application number a student will recognise from their own receipt.
+          -------------------------------------------------------------------------------- */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-navy-900 via-brand-700 to-brand text-white">
         {/* Two soft light shapes give the banner depth without an image asset, and without
             competing with the headline for attention. Hidden on small screens where the copy
-            already fills the width. */}
+            already fills the width — and where a 400px blur costs paint time for nothing. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10 blur-2xl"
+          className="pointer-events-none absolute -right-24 -top-24 hidden h-96 w-96 rounded-full bg-white/10 blur-2xl md:block"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 left-1/4 h-80 w-80 rounded-full bg-accent/20 blur-3xl"
+          className="pointer-events-none absolute -bottom-32 left-1/4 hidden h-80 w-80 rounded-full bg-gold-500/25 blur-3xl md:block"
         />
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:py-24">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">
+            <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.18em] text-gold-300">
+              <span aria-hidden="true" className="h-px w-8 bg-gold-500" />
               {site.tagline}
             </p>
-            <h1 className="mt-3 text-4xl font-extrabold leading-[1.08] tracking-tight md:text-5xl">
+
+            {/* White on the dark end of the banner: 11.9:1. The gradient never gets lighter than
+                #0072bb, where white still holds 5.10:1. */}
+            <h1 className="mt-4 text-4xl font-extrabold leading-[1.06] tracking-tight text-white md:text-5xl">
               Student Loans for a Brighter Future
             </h1>
-            <p className="mt-4 max-w-lg text-base leading-relaxed text-blue-100">
-              Ogeeseous Microfinance Co. Ltd provides student-focused financial support designed to help
-              eligible university students pursue their education.
+
+            {/* brand-50 (#eaf4fb), not white/90: the alpha blend drops below 4.5:1 over the
+                lightest part of the gradient, the solid token does not. */}
+            <p className="mt-4 max-w-lg text-base leading-relaxed text-brand-50">
+              Ogeseous Microfinance Co. Ltd provides student-focused financial support designed to
+              help eligible university students pursue their education.
             </p>
 
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link to="/register" className="btn-primary">
+              <Link to="/register" className="btn-gold">
                 Apply for a Loan
               </Link>
-              <Link
-                to="/how-it-works"
-                className="btn border border-white/50 bg-white/5 text-white hover:bg-white/15"
-              >
+              <Link to="/how-it-works" className="btn-ghost-light">
                 How it works
               </Link>
             </div>
 
-            <ul className="mt-8 grid gap-2 text-sm text-blue-100 sm:grid-cols-3">
-              {[
-                'No collateral',
-                'Published repayment schedule',
-                'Track it with your number',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-2">
-                  <span aria-hidden="true" className="mt-0.5 text-accent-500">
-                    ✓
-                  </span>
-                  <span>{t}</span>
-                </li>
-              ))}
+            {/* One clean line. `overflow-x-auto` keeps the three pills together on a 320px
+                screen instead of letting them rag into three rows. */}
+            <ul className="mt-7 flex gap-x-6 overflow-x-auto whitespace-nowrap text-sm text-brand-50">
+              {['No collateral', 'Published repayment schedule', 'Track it with your number'].map(
+                (t) => (
+                  <li key={t} className="flex shrink-0 items-center gap-2">
+                    <span aria-hidden="true" className="text-gold-300">
+                      ✓
+                    </span>
+                    <span>{t}</span>
+                  </li>
+                ),
+              )}
             </ul>
+
+            <p className="mt-5 text-xs leading-relaxed text-brand-50">
+              Applying is not approval — a member of staff reviews every application.
+            </p>
           </div>
 
-          <div className="overflow-hidden rounded-2xl bg-white shadow-lift ring-1 ring-white/20">
-            <img
-              src={site.logoUrl}
-              alt="Ogeeseous Microfinance Co. Ltd — Vision Beyond Limits"
-              className="h-64 w-full bg-navy object-contain md:h-80 lg:h-96"
-              loading="eager"
-            />
+          {/* Glass portal preview. Sample data, labelled as such, so nothing here can be
+              mistaken for a real student's file. */}
+          <div className="card-glass text-navy">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                  Loan status · portal preview
+                </p>
+                <p className="mt-1 truncate font-mono text-lg font-bold tracking-tight text-navy">
+                  OGS-2026-000184
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand/25">
+                Under review
+              </span>
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              <div className="col-span-2">
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  Student record · read-only
+                </dt>
+                <dd className="mt-1 flex items-center gap-1.5 font-semibold text-navy">
+                  <span aria-hidden="true" className="text-accent-600">
+                    ✓
+                  </span>
+                  Ruaha Catholic University (RUCU)
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  Registration no.
+                </dt>
+                <dd className="mt-1 font-mono font-medium text-navy">RU/BAFIT/2024/007</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  Documents
+                </dt>
+                <dd className="mt-1 font-medium text-navy">2 of 3 received</dd>
+              </div>
+            </dl>
+
+            <div className="mt-4 border-t border-slate-200 pt-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500">Submitted 14 Jan 2026 · under review</span>
+                <span className="font-semibold text-brand-700">Step 6 of 6</span>
+              </div>
+              <div
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"
+                role="img"
+                aria-label="Application progress: step 6 of 6"
+              >
+                <div className="h-full w-full rounded-full bg-gradient-to-r from-brand-700 to-brand-500" />
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-500">
+                Sample preview — no real student data is shown.
+              </p>
+              <Link
+                to="/track"
+                className="text-xs font-semibold text-brand-700 underline underline-offset-2 hover:text-navy"
+              >
+                Track an application →
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
       <div id="why">
-        <Sec title="Why Choose Ogeeseous Microfinance Co. Ltd">
+        <Sec title="Why Choose Ogeseous Microfinance Co. Ltd">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(([t, d]) => (
               <div
@@ -126,7 +226,7 @@ export function Home() {
               >
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand to-accent"
+                  className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand to-gold-500"
                 />
                 <h3 className="mt-1 font-semibold text-navy">{t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">{d}</p>
@@ -136,33 +236,59 @@ export function Home() {
         </Sec>
       </div>
 
-      <Sec title="Supported Universities">
-        <div className="grid gap-4 sm:grid-cols-3">
-          {site.universities.map((u) => (
-            <div className="card text-center transition duration-200 hover:-translate-y-0.5 hover:shadow-lift" key={u.code}>
-              <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-brand/10 text-sm font-bold tracking-wide text-navy ring-1 ring-brand/20">
-                {monogram(u.code)}
-              </div>
-              <p className="font-semibold text-navy">{u.name}</p>
-              <p className="text-xs text-slate-500">{u.code}</p>
+      {/* --------------------------------------------------------------------------------
+          Trust strip. Monochrome on purpose: three institutions, one weight, no logos to go
+          stale — the codes the students already know do the identifying. The disclaimer sits
+          beside it rather than underneath, so the eligibility condition and the names it
+          qualifies are read together.
+          -------------------------------------------------------------------------------- */}
+      <div className="border-y border-line bg-white">
+        <section className="mx-auto max-w-6xl px-4 py-12">
+          <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+            <div className="max-w-xl">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+                Supported universities
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                <span className="font-semibold text-navy">Eligibility:</span> you must be a
+                confirmed student of one of the institutions below and meet Ogeseous Microfinance
+                Co. Ltd requirements. Applying is not approval — a member of staff reviews every
+                application.
+              </p>
             </div>
-          ))}
-        </div>
-        <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-600">
-          Student eligibility is subject to confirmation of student status and Ogeeseous Microfinance Co. Ltd
-          requirements. Applying is not approval — a member of staff reviews every application.
-        </p>
-      </Sec>
+            <ul className="flex flex-wrap items-center gap-3">
+              {site.universities.map((u) => (
+                <li
+                  key={u.code}
+                  className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5"
+                >
+                  <span className="text-sm font-extrabold tracking-[0.1em] text-slate-700">
+                    {u.code}
+                  </span>
+                  <span aria-hidden="true" className="h-6 w-px bg-slate-300" />
+                  <span className="text-xs text-slate-500">{u.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </div>
 
-      <div className="border-y border-slate-200 bg-white">
+      {/* --------------------------------------------------------------------------------
+          01–04 timeline. One connecting rule behind the numerals on wide screens; below that
+          it degrades to four stacked steps, because a horizontal line that runs off the edge
+          of a phone is noise, not structure.
+          -------------------------------------------------------------------------------- */}
+      <div className="border-b border-line bg-white">
         <Sec title="How It Works">
-          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ol className="relative grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-[18px] hidden h-px bg-gradient-to-r from-gold-300 via-line to-line lg:block"
+            />
             {STEPS.map(([n, t, d]) => (
-              <li
-                className="card relative transition duration-200 hover:-translate-y-0.5 hover:shadow-lift"
-                key={n}
-              >
-                <span className="inline-grid h-9 w-9 place-items-center rounded-lg bg-accent-50 text-sm font-bold tabular-nums text-accent-700 ring-1 ring-accent/30">
+              <li className="relative" key={n}>
+                <span className="relative z-10 inline-grid h-9 min-w-9 place-items-center rounded-lg bg-navy px-2 text-sm font-bold tabular-nums text-white ring-4 ring-gold-100">
                   {n}
                 </span>
                 <h3 className="mt-3 font-semibold text-navy">{t}</h3>
@@ -190,7 +316,7 @@ export function HowItWorks() {
       <ol className="grid gap-4 md:grid-cols-2">
         {STEPS.map(([n, t, d]) => (
           <li className="card transition duration-200 hover:-translate-y-0.5 hover:shadow-lift" key={n}>
-            <span className="inline-grid h-9 w-9 place-items-center rounded-lg bg-accent-50 text-sm font-bold tabular-nums text-accent-700 ring-1 ring-accent/30">
+            <span className="inline-grid h-9 min-w-9 place-items-center rounded-lg bg-navy px-2 text-sm font-bold tabular-nums text-white ring-4 ring-gold-100">
               {n}
             </span>
             <h3 className="mt-3 font-semibold text-navy">{t}</h3>
@@ -205,7 +331,7 @@ export function HowItWorks() {
           Your loan is divided into monthly installments from the agreed term, each with its own due
           date. Sign in to see the schedule, what you have paid and what is still outstanding.
           Payments are applied to the oldest unpaid installment first. If you fall behind, contact
-          Ogeeseous Microfinance Co. Ltd before a payment is missed — your loan page shows exactly where you stand.
+          Ogeseous Microfinance Co. Ltd before a payment is missed — your loan page shows exactly where you stand.
         </p>
       </div>
     </Sec>
@@ -239,10 +365,10 @@ const Info = () => {
         ))}
       </dl>
       {missing.length > 0 && (
-        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-          Ogeeseous Microfinance Co. Ltd has not yet published these details. Fill them in before
-          advertising this service — a contact form that cannot reach anyone is worse than no
-          contact form at all.
+        <p className="mt-3 rounded-lg border border-gold-500/40 bg-gold-100 p-3 text-xs leading-relaxed text-navy">
+          These details have not been published yet, so nothing is shown here rather than an address
+          that might not reach us. They are confirmed with the office and then appear on this page
+          without a redeploy.
         </p>
       )}
     </div>
@@ -268,7 +394,7 @@ export function About() {
   ]
 
   return (
-    <Sec title="About Ogeeseous Microfinance Co. Ltd">
+    <Sec title="About Ogeseous Microfinance Co. Ltd">
       <div className="space-y-4">
         {points.map(([t, d]) => (
           <div className="card" key={t}>
@@ -328,7 +454,7 @@ export function Contact() {
       .join('\n')
 
     window.location.href = `mailto:${contact.email}?subject=${encodeURIComponent(
-      `[Ogeeseous Microfinance Co. Ltd website] ${f.subject.trim()}`,
+      `[Ogeseous Microfinance Co. Ltd website] ${f.subject.trim()}`,
     )}&body=${encodeURIComponent(body)}`
     setSent(true)
   }
@@ -378,8 +504,8 @@ export function Contact() {
               className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
             >
               {canSend
-                ? 'Your mail application should now be open with the message filled in. It only reaches Ogeeseous Microfinance Co. Ltd if you press send there.'
-                : 'Your details are valid, but Ogeeseous Microfinance Co. Ltd has not published an email address yet, so there is nowhere for this message to go. No message was delivered.'}
+                ? 'Your mail application should now be open with the message filled in. It only reaches Ogeseous Microfinance Co. Ltd if you press send there.'
+                : 'Your details are valid, but Ogeseous Microfinance Co. Ltd has not published an email address yet, so there is nowhere for this message to go. No message was delivered.'}
             </p>
           )}
         </form>
@@ -394,7 +520,7 @@ export function Contact() {
  * Writing a privacy policy or terms of business from a codebase would be inventing legal text, so
  * this page states plainly that the official wording is still required, and lists what the system
  * demonstrably does — every line below corresponds to code, not to a policy intention. That gives
- * Ogeeseous Microfinance Co. Ltd a starting draft to have reviewed rather than an empty page, and nothing misleading in
+ * Ogeseous Microfinance Co. Ltd a starting draft to have reviewed rather than an empty page, and nothing misleading in
  * the meantime.
  */
 export function Legal({ title }: { title: string }) {
@@ -402,22 +528,22 @@ export function Legal({ title }: { title: string }) {
 
   const facts: [string, string][] = isPrivacy
     ? [
-        ['What is collected', 'Your email address and password hash (held by Supabase Auth, not by this application), your name, phone number and address, your education level and NIDA number, the guarantor details you enter on the application form, and the application documents you upload.'],
-        ['Who can read your documents', 'You, and Ogeeseous Microfinance Co. Ltd staff reviewing your application. Other students cannot, and neither can the public. The documents sit in a private storage bucket and are opened through links that expire after a minute — there is no permanent link to any of them.'],
+        ['What is collected', 'Your account identifier — a phone number for students, an email address for staff — and the password hash that signs you in (both held by Supabase Auth, not by this application), your name, phone number and address, your education level and NIDA number, the guarantor details you enter on the application form, and the application documents you upload.'],
+        ['Who can read your documents', 'You, and Ogeseous Microfinance Co. Ltd staff reviewing your application. Other students cannot, and neither can the public. The documents sit in a private storage bucket and are opened through links that expire after a minute — there is no permanent link to any of them.'],
         ['What is public', 'Nothing about your application is public by itself. Two things can be looked up without signing in: the /verify page, which needs the application number and the verification code on your printed copy; and the /track page, which needs the application number together with the phone number on your account. The tracking page shows a status, two dates, your initials and how many documents are still outstanding. It does not show the amount, your name, your registration number or your documents.'],
         ['What staff can change', 'Your verified name, university, registration number and Form Four index number, and your application status. You cannot change the identity fields yourself — that is deliberate, so that what appears on your application is what the register holds.'],
         ['How long records are kept', 'Loan records are retained as the institution\'s financial records. Application documents can be replaced where permitted; account closure requests are reviewed by management.'],
-        ['Deleting your account', 'Students cannot delete their own accounts. Contact Ogeeseous Microfinance Co. Ltd management to request account closure. Only authorized management may process a request, subject to financial record retention requirements.'],
+        ['Deleting your account', 'Students cannot delete their own accounts. Contact Ogeseous Microfinance Co. Ltd management to request account closure. Only authorized management may process a request, subject to financial record retention requirements.'],
         ['Every staff action is logged', 'Approvals, rejections, disbursements, repayments, reversals, role changes and account suspensions are written to an audit log with the acting staff member and the time.'],
       ]
     : [
         ['Who may apply', 'Students of Ruaha Catholic University, Mkwawa University College or Iringa University. RUCU students are matched against the student register; students of the other two are confirmed by staff from their documents during review.'],
         ['Approval is not automatic', 'Every application is reviewed by a person. Being a student does not entitle you to a loan, and nothing on the form is approved automatically.'],
-        ['Nothing is submitted until you say so', 'What you type is saved as you go, but a draft is invisible to Ogeeseous Microfinance Co. Ltd and cannot be reviewed. Review begins only when you submit on the last step, after confirming the information is true and correct.'],
-        ['Amount and term', 'The permitted amount and the repayment periods are set by Ogeeseous Microfinance Co. Ltd and displayed on the application form before you submit.'],
+        ['Nothing is submitted until you say so', 'What you type is saved as you go, but a draft is invisible to Ogeseous Microfinance Co. Ltd and cannot be reviewed. Review begins only when you submit on the last step, after confirming the information is true and correct.'],
+        ['Amount and term', 'The permitted amount and the repayment periods are set by Ogeseous Microfinance Co. Ltd and displayed on the application form before you submit.'],
         ['Repayment', 'Your loan is divided into monthly installments from the agreed term, each with its own due date. Payments are applied to the oldest unpaid installment first.'],
         ['Interest', 'Whether interest is charged, at what rate and on which convention, is stated to you before you submit. If no rate is shown on your application, none is being charged.'],
-        ['If you fall behind', 'Contact Ogeeseous Microfinance Co. Ltd. A missed installment does not by itself cancel the loan, and agreeing a way forward is better than letting it sit.'],
+        ['If you fall behind', 'Contact Ogeseous Microfinance Co. Ltd. A missed installment does not by itself cancel the loan, and agreeing a way forward is better than letting it sit.'],
         ['Corrections', 'A mistaken payment is reversed by a manager with a stated reason; the original entry is kept and shown as reversed. It is never deleted.'],
       ]
 
@@ -426,9 +552,9 @@ export function Legal({ title }: { title: string }) {
       <div className="card border-amber-200 bg-amber-50">
         <p className="text-sm text-amber-900">
           <b>This is a draft summary, not the official document.</b> The {title.toLowerCase()} must be
-          written and approved by Ogeeseous Microfinance Co. Ltd, and — in Tanzania — reviewed against the
+          written and approved by Ogeseous Microfinance Co. Ltd, and — in Tanzania — reviewed against the
           applicable data protection and financial regulations. What follows describes what this
-          system actually does, so that Ogeeseous Microfinance Co. Ltd has something concrete to review. It has no legal
+          system actually does, so that Ogeseous Microfinance Co. Ltd has something concrete to review. It has no legal
           standing and should not be relied on.
         </p>
       </div>
@@ -444,7 +570,7 @@ export function Legal({ title }: { title: string }) {
 
       <p className="mt-6 text-sm text-slate-600">
         <Link className="text-brand underline" to="/contact">
-          Contact Ogeeseous Microfinance Co. Ltd
+          Contact Ogeseous Microfinance Co. Ltd
         </Link>{' '}
         with any question about your account or your data.
       </p>

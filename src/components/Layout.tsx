@@ -4,21 +4,34 @@ import { site } from '../config/site'
 import { useAuth } from '../auth/AuthContext'
 import { usePublicContact } from '../lib/publicSettings'
 
+/**
+ * The wordmark, split from the one string that is the source of truth (`site.proseName`) so the
+ * lockup and the sentence can never disagree about how the institution is spelled.
+ *
+ * The mark is the favicon — a single letter on a civic-blue tile — not `logo.jpg`. That file is a
+ * general-services poster (crown, globe, agro-finance and trucking icons) that is unreadable at
+ * 36px and advertises lending this student-loan service does not do; see docs/ui-redesign.
+ */
 export function Logo({ light = false }: { light?: boolean }) {
+  const [first, ...rest] = site.proseName.split(' ')
   return (
-    <Link to="/" className="flex items-center gap-2" aria-label={site.name}>
-      {site.logoUrl ? (
-        <img src={site.logoUrl} alt="" className="h-9" />
-      ) : (
+    <Link to="/" className="flex shrink-0 items-center gap-2" aria-label={site.name}>
+      <img src="/favicon.svg" alt="" className="h-9 w-9 shrink-0" />
+      <span className="leading-tight">
         <span
-          className="grid h-9 w-9 place-items-center rounded-lg border-2 border-dashed border-slate-400 text-[9px] text-slate-400"
-          title="Logo placeholder — set site.logoUrl in src/config/site.ts"
+          className={`block text-[15px] font-extrabold tracking-tight ${
+            light ? 'text-white' : 'text-navy'
+          }`}
         >
-          LOGO
+          {first}
         </span>
-      )}
-      <span className={`text-sm font-extrabold tracking-wide ${light ? 'text-white' : 'text-navy'}`}>
-        {site.name}
+        <span
+          className={`block text-[10px] font-semibold uppercase tracking-[0.14em] ${
+            light ? 'text-gold-300' : 'text-slate-500'
+          }`}
+        >
+          {rest.join(' ')}
+        </span>
       </span>
     </Link>
   )
@@ -71,20 +84,26 @@ export default function Layout() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+      {/* Single-line sticky bar. The desktop nav is `whitespace-nowrap` and switches to the
+          drawer at lg rather than md: eight items (Home … Register) need 1024px before they fit
+          on one line without a wrapping label. */}
+      <header className="sticky top-0 z-30 border-b border-line bg-white/95 shadow-sm backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5">
           <Logo />
-          <nav className="hidden items-center gap-1 text-sm md:flex" aria-label="Main">
+          <nav
+            className="hidden items-center gap-0.5 whitespace-nowrap text-sm lg:flex"
+            aria-label="Main"
+          >
             {links.map(([to, l]) => (
               <NavLink
                 key={to}
                 to={to}
                 end
                 className={({ isActive }) =>
-                  `relative rounded-md px-3 py-2 transition ${
+                  `relative rounded-md px-2.5 py-2 transition ${
                     isActive
-                      ? 'font-semibold text-navy after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-navy'
+                      ? 'font-semibold text-navy after:absolute after:inset-x-2.5 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand'
+                      : 'text-slate-600 hover:bg-brand-50 hover:text-brand-700'
                   }`
                 }
               >
@@ -112,7 +131,7 @@ export default function Layout() {
             )}
           </nav>
           <button
-            className="rounded-lg border border-slate-200 p-2 text-navy transition hover:bg-slate-50 md:hidden"
+            className="rounded-lg border border-slate-200 p-2 text-navy transition hover:bg-slate-50 lg:hidden"
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? 'Close menu' : 'Open menu'}
@@ -127,7 +146,7 @@ export default function Layout() {
         {open && (
           <nav
             id="mobile-menu"
-            className="space-y-1 border-t border-slate-200 bg-white px-4 py-3 md:hidden"
+            className="space-y-1 border-t border-line bg-white px-4 py-3 lg:hidden"
             aria-label="Mobile"
           >
             {links.map(([to, l]) => (
@@ -169,39 +188,98 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-slate-200 bg-navy text-slate-200">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-3">
+      <footer className="border-t border-line bg-navy text-slate-200">
+        {/* One champagne-gold hairline instead of gold borders around every block: hierarchy,
+            not decoration. */}
+        <div
+          aria-hidden="true"
+          className="h-0.5 bg-gradient-to-r from-gold-500 via-gold-300 to-transparent"
+        />
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Logo light />
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-slate-300">{site.tagline}</p>
+            <p className="mt-3 max-w-xs text-xs leading-relaxed text-slate-400">
+              Student loans for Ruaha Catholic University, Mkwawa University College and Iringa
+              University, subject to confirmation of student status.
+            </p>
           </div>
+
+          {/* Structured channels. Each row keeps its label even when the value is missing, so the
+              block reads as a directory with two gaps rather than as one apologetic sentence. The
+              values come from app_settings and can be filled in at /admin/settings without a
+              redeploy. */}
           <div className="text-sm">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Contact
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-gold-300">
+              Contact &amp; support
             </p>
-            {contact.email && (
-              <p className="text-slate-300">
-                <a className="hover:text-white" href={`mailto:${contact.email}`}>
-                  {contact.email}
-                </a>
-              </p>
-            )}
-            {contact.phone && (
-              <p className="mt-1 text-slate-300">
-                <a className="hover:text-white" href={`tel:${contact.phone.replace(/\s/g, '')}`}>
-                  {contact.phone}
-                </a>
-              </p>
-            )}
-            {!contact.email && !contact.phone && (
-              <p className="text-slate-400">Contact details are being updated.</p>
-            )}
+            <dl className="space-y-2">
+              {(
+                [
+                  ['Phone', contact.phone],
+                  ['Email', contact.email],
+                  ['Office', contact.address],
+                  ['Working hours', contact.hours],
+                ] as [string, string][]
+              ).map(([k, v]) => (
+                <div key={k} className="flex gap-2">
+                  <dt className="w-24 shrink-0 text-slate-400">{k}</dt>
+                  <dd className="min-w-0 break-words text-slate-200">
+                    {v ? (
+                      k === 'Phone' ? (
+                        <a className="hover:text-white" href={`tel:${v.replace(/\s/g, '')}`}>
+                          {v}
+                        </a>
+                      ) : k === 'Email' ? (
+                        <a className="hover:text-white" href={`mailto:${v}`}>
+                          {v}
+                        </a>
+                      ) : (
+                        v
+                      )
+                    ) : (
+                      <span className="text-gold-300">Not published yet</span>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-xs leading-relaxed text-slate-400">
+              Prefer a form?{' '}
+              <Link className="text-slate-200 underline underline-offset-2 hover:text-white" to="/contact">
+                Write to us
+              </Link>{' '}
+              and we reply during working hours.
+            </p>
           </div>
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Site
+
+          <div className="text-sm">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-gold-300">
+              Track &amp; verify
             </p>
-            <ul className="grid grid-cols-2 gap-2 text-sm">
+            <ul className="space-y-2">
+              {[
+                ['/register', 'Apply for a loan'],
+                ['/track', 'Track an application'],
+                ['/verify', 'Verify a printed application'],
+                ['/how-it-works', 'How it works'],
+              ].map(([to, l]) => (
+                <li key={to}>
+                  <Link className="text-slate-300 hover:text-white" to={to}>
+                    {l}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-xs leading-relaxed text-slate-400">
+              Tracking needs your application number plus the phone number on your account. It never
+              displays your name, amount or documents, and repeated attempts are rate-limited.
+            </p>
+          </div>
+
+          <div className="text-sm">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-gold-300">Site</p>
+            <ul className="grid grid-cols-2 gap-2">
               {footerLinks.map(([to, l]) => (
                 <li key={to}>
                   <Link className="text-slate-300 hover:text-white" to={to}>
@@ -212,9 +290,18 @@ export default function Layout() {
             </ul>
           </div>
         </div>
-        <p className="border-t border-white/10 py-4 text-center text-xs text-slate-400">
-          {site.copyright} · {site.developer}
-        </p>
+
+        <div className="border-t border-white/10 py-4">
+          <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 text-center text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:text-left">
+            <p>
+              {site.copyright} · {site.developer}
+            </p>
+            <p>
+              A private microfinance institution — not a government portal. Applying is not
+              approval; every application is reviewed by a member of staff.
+            </p>
+          </div>
+        </div>
       </footer>
     </div>
   )

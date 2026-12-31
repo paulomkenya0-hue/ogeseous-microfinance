@@ -616,7 +616,7 @@ export default function LoanWizard() {
     })
     setBusy(null)
     if (error) return setErr({ form: describeError(error) })
-    setNote('Details recorded. Ogeeseous Microfinance Co. Ltd staff will confirm them together with your documents when they review your application.')
+    setNote('Details recorded. Ogeseous Microfinance Co. Ltd staff will confirm them together with your documents when they review your application.')
     await load()
     // Same reason as the register branch: the record is confirmed, the identity answers are not,
     // so the student stays here and completes them.
@@ -873,7 +873,7 @@ export default function LoanWizard() {
         <div className="card border-green-300 bg-green-50">
           <h1 className="text-2xl font-bold text-navy">Application submitted</h1>
           <p className="mt-2 text-sm text-green-900">
-            Your application has been received by Ogeeseous Microfinance Co. Ltd and is now under review. A
+            Your application has been received by Ogeseous Microfinance Co. Ltd and is now under review. A
             member of staff will look at it and contact you if anything further is needed.
           </p>
           <p className="mt-5 text-xs uppercase tracking-wide text-green-800">Your application number</p>
@@ -918,7 +918,7 @@ export default function LoanWizard() {
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-8">
       <PageHeader
         title="Loan Application"
-        subtitle="Six steps. Everything you enter is saved as you go, and Ogeeseous Microfinance Co. Ltd cannot see any of it until you submit on the last step."
+        subtitle="Six steps. Everything you enter is saved as you go, and Ogeseous Microfinance Co. Ltd cannot see any of it until you submit on the last step."
       />
 
       <div className="card">
@@ -961,7 +961,7 @@ export default function LoanWizard() {
       {step === 'student' && (
         <Card
           title="Step 1 — Student"
-          hint="Find your record so the application carries the details Ogeeseous Microfinance Co. Ltd already holds."
+          hint="Find your record so the application carries the details Ogeseous Microfinance Co. Ltd already holds."
         >
           {confirmed ? (
             <>
@@ -1123,13 +1123,13 @@ export default function LoanWizard() {
                   </button>
                   <p className="text-xs text-slate-500">
                     If nothing is found, nothing is created and no application is started. Contact
-                    the Ogeeseous Microfinance Co. Ltd office if your record should be there and is not.
+                    the Ogeseous Microfinance Co. Ltd office if your record should be there and is not.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <p className="text-sm text-slate-600">
-                    Mkwawa University College and Iringa University have no register with Ogeeseous Microfinance Co. Ltd, so
+                    Mkwawa University College and Iringa University have no register with Ogeseous Microfinance Co. Ltd, so
                     you enter your own details here. Staff confirm them, together with your documents,
                     while reviewing your application. Nothing you type on this page is treated as
                     verified.
@@ -1288,7 +1288,7 @@ export default function LoanWizard() {
           <div className="space-y-3">
             {!guarantorRequired && (
               <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-                Ogeeseous Microfinance Co. Ltd is not currently asking for a guarantor. You can still fill one in, and it
+                Ogeseous Microfinance Co. Ltd is not currently asking for a guarantor. You can still fill one in, and it
                 will speed things up if the rule is reinstated.
               </p>
             )}
@@ -1339,7 +1339,7 @@ export default function LoanWizard() {
                         {required ? (
                           <span className="text-xs font-normal text-red-600">required</span>
                         ) : (
-                          <span className="text-xs font-normal text-slate-400">optional</span>
+                          <span className="text-xs font-normal text-slate-500">optional</span>
                         )}
                       </p>
                       <p className="text-xs text-slate-500">{APP_DOC_HINTS[t]}</p>
@@ -1358,7 +1358,7 @@ export default function LoanWizard() {
                           </button>
                         </>
                       ) : (
-                        <span className="text-slate-400">Not uploaded</span>
+                        <span className="text-slate-500">Not uploaded</span>
                       )}
                     </div>
                   </div>
@@ -1411,10 +1411,10 @@ export default function LoanWizard() {
               </Row>
               <Row label="Registration number">{profile?.registration_number ?? '—'}</Row>
               <Row label="Programme">
-                {draft?.programme ?? profile?.programme ?? <span className="text-slate-400">Not in the register</span>}
+                {draft?.programme ?? profile?.programme ?? <span className="text-slate-500">Not in the register</span>}
               </Row>
               <Row label="Year of study">
-                {draft?.year_of_study ?? profile?.year_of_study ?? <span className="text-slate-400">Not in the register</span>}
+                {draft?.year_of_study ?? profile?.year_of_study ?? <span className="text-slate-500">Not in the register</span>}
               </Row>
               <Row label="Education level">
                 {edu ? (EDUCATION_LABELS[edu.trim().toUpperCase()] ?? edu) : <span className="text-red-600">Not entered — return to Student</span>}
@@ -1455,7 +1455,7 @@ export default function LoanWizard() {
                     )}
                   </>
                 ) : (
-                  <span className="text-slate-400">None</span>
+                  <span className="text-slate-500">None</span>
                 )}
               </Row>
               <Row label="Documents">
@@ -1480,7 +1480,7 @@ export default function LoanWizard() {
             </label>
 
             <p className="mt-3 text-xs text-slate-500">
-              Submitting also means you accept Ogeeseous Microfinance Co. Ltd's{' '}
+              Submitting also means you accept Ogeseous Microfinance Co. Ltd's{' '}
               <Link className="text-brand underline" to="/terms" target="_blank" rel="noreferrer">
                 Terms &amp; Conditions
               </Link>

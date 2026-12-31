@@ -3,7 +3,7 @@
  * secret and can be changed without a new migration.
  *
  * NOTHING INVENTED. The original file said that and then shipped empty contact details, which the
- * site rendered as "To be provided by Ogeeseous Microfinance Co. Ltd" in the footer, the About page and the Contact
+ * site rendered as "To be provided by Ogeseous Microfinance Co. Ltd" in the footer, the About page and the Contact
  * page. Those blanks are still visible to the public — fill them in before launch.
  *
  * The same values also live in the `app_settings` table (migration 011), where a manager can edit
@@ -13,9 +13,16 @@
 export const site = {
   name: 'OGESEOUS MICROFINANCE CO. LTD',
   /** How the institution is named in a sentence, as opposed to the logo lockup above. */
-  proseName: 'Ogeeseous Microfinance Co. Ltd',
+  proseName: 'Ogeseous Microfinance Co. Ltd',
   tagline: 'Empowering Students, Building Futures',
-  logoUrl: '/logo.jpg' as string, // e.g. '/logo.png' — put the official file in public/ and point here
+  /**
+   * The original poster asset: a general-services advert (crown, globe, agro-finance and
+   * trucking icons) that is unreadable at navbar size and advertises lending this student-loan
+   * service does not do. Nothing renders it any more — the navbar and footer use /favicon.svg and
+   * the hero shows a portal preview. Kept as the slot for a real wordmark: drop the file into
+   * public/ and point this at it when one exists.
+   */
+  logoUrl: '/logo.jpg' as string,
   copyright: '© Paulo Mkenya',
   developer: 'Developed by Paulo Mkenya',
 

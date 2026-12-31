@@ -440,8 +440,8 @@ export default function ApplicationView() {
         title="Your Loan Application"
         subtitle={
           draft
-            ? 'This is a draft. Nothing has been sent to Ogeeseous Microfinance Co. Ltd yet.'
-            : 'Everything Ogeeseous Microfinance Co. Ltd currently holds about this application.'
+            ? 'This is a draft. Nothing has been sent to Ogeseous Microfinance Co. Ltd yet.'
+            : 'Everything Ogeseous Microfinance Co. Ltd currently holds about this application.'
         }
       />
 
@@ -473,7 +473,7 @@ export default function ApplicationView() {
 
       {actionRequired && (
         <div className="card border-amber-300 bg-amber-50">
-          <h2 className="font-semibold text-amber-900">Ogeeseous Microfinance Co. Ltd needs something from you</h2>
+          <h2 className="font-semibold text-amber-900">Ogeseous Microfinance Co. Ltd needs something from you</h2>
           <p className="mt-1 text-sm text-amber-900">{app.action_required_note ?? app.review_notes}</p>
           <button className="btn-primary mt-3" disabled={resubmitting} onClick={() => void resubmit()}>
             {resubmitting ? 'Sending…' : 'I have provided what was asked'}
@@ -654,7 +654,7 @@ export default function ApplicationView() {
 
       <Card
         title={draft ? 'What you have entered so far' : 'Details you submitted'}
-        hint={draft ? 'Not sent to Ogeeseous Microfinance Co. Ltd. Edit any of it from the wizard.' : undefined}
+        hint={draft ? 'Not sent to Ogeseous Microfinance Co. Ltd. Edit any of it from the wizard.' : undefined}
       >
         <dl>
           <Row label="Full name">{profile?.full_name ?? '—'}</Row>
@@ -665,7 +665,7 @@ export default function ApplicationView() {
           <Row label="Education level">
             {app.education_level
               ? EDUCATION_LABELS[app.education_level] ?? app.education_level
-              : <span className="text-slate-400">Not given</span>}
+              : <span className="text-slate-500">Not given</span>}
           </Row>
           <Row label="NIDA number">
             {app.nida_number ? (
@@ -673,7 +673,7 @@ export default function ApplicationView() {
                 {app.nida_number.replace(/(\d{8})(\d{5})(\d{5})(\d{2})/, '$1-$2-$3-$4')}
               </span>
             ) : (
-              <span className="text-slate-400">Not given</span>
+              <span className="text-slate-500">Not given</span>
             )}
           </Row>
           <Row label="Phone">{profile?.phone ?? '—'}</Row>

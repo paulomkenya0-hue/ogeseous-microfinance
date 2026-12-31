@@ -306,7 +306,7 @@ export default function AdminStudents() {
                         </button>
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400">Reviewed</span>
+                      <span className="text-xs text-slate-500">Reviewed</span>
                     )}
                   </td>
                 </tr>

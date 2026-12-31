@@ -273,7 +273,7 @@ export default function AdminLoans() {
         )}
       </Card>
 
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-500">
         Disbursement is recorded on the application, against accepted terms. Voiding a tranche is
         restricted to managers and super admins; final reconciliation is the accountant's. Every
         action is logged.
