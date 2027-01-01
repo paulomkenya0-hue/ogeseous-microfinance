@@ -813,6 +813,7 @@ export default function AdminApplicationDetail() {
         />
       )}
 
+      <LoanSmsHistory applicationId={app.id} />
       {(terms.length > 0 || disbursements.length > 0) && (
         <Card
           title="Loan terms and tranches"
@@ -916,6 +917,17 @@ export default function AdminApplicationDetail() {
                       />
                     )}
 
+                    {disb?.status === 'RECORDED' && canAccountant && (
+                      <button type="button" className="btn-primary mt-3" disabled={busy !== null} onClick={async () => {
+                        setBusy(`sms-${t.terms_id}`); setError(''); setNotice('')
+                        try {
+                          const { error } = await supabase.rpc('queue_disbursement_sms', {p_terms_id:t.terms_id})
+                          if (error) throw error
+                          setNotice('Disbursement SMS recorded in the queue. Check the notification status below. Repeated clicks do not duplicate the SMS.')
+                        } catch (e) { setError(describeError(e)) }
+                        finally {setBusy(null)}
+                      }}>Queue disbursement SMS</button>
+                    )}
                     {disb && (
                       <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
                         <p className="font-medium text-navy">
@@ -1093,14 +1105,12 @@ export default function AdminApplicationDetail() {
             <Row label="Full name">{app.guarantor_full_name}</Row>
             <Row label="Relationship">{app.guarantor_relationship ?? '—'}</Row>
             <Row label="Phone">{app.guarantor_phone ?? '—'}</Row>
-            <Row label="National ID">{app.guarantor_national_id ?? '—'}</Row>
+            <Row label="Guarantor registration">{app.guarantor_registration_number ?? '—'}</Row>
             {/* Migration 041 stopped asking for a guarantor registration number — a guarantor is
                 not necessarily a student. The row is rendered only for applications that
                 recorded one, so a historical value stays visible and a new application does not
                 show an empty field for something nobody is asked for any more. */}
-            {app.guarantor_registration_number && (
-              <Row label="Registration number">{app.guarantor_registration_number}</Row>
-            )}
+
             <Row label="Address">{app.guarantor_address ?? '—'}</Row>
           </dl>
         ) : (
@@ -1664,4 +1674,21 @@ function DisburseForm({
 
 function money(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : `TZS ${value.toLocaleString('en-TZ')}`
+}
+
+function LoanSmsHistory({applicationId}: {applicationId: string}) {
+  const [rows,setRows]=useState<{id:string;event:string;status:string;created_at:string;provider_message_id:string|null}[]>([])
+  const [error,setError]=useState('')
+  const refresh=useCallback(async()=>{
+    const {data,error}=await supabase.from('loan_sms_outbox').select('id,event,status,created_at,provider_message_id').eq('application_id',applicationId).order('created_at',{ascending:false})
+    if(error){setError(error.message);return}
+    setRows(data??[]);setError('')
+  },[applicationId])
+  useEffect(()=>{void refresh()},[refresh])
+  return <Card title="Loan SMS history" hint="Accepted means DARSMS accepted the request, not that the customer received it. Unknown must be reconciled before another send.">
+    <button className="btn-outline mb-3" onClick={()=>void refresh()}>Refresh SMS status</button>
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    {rows.length===0 && <p className="text-sm text-slate-500">No notifications recorded.</p>}
+    <ul className="space-y-2">{rows.map(r=><li key={r.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm"><span>{r.event} · {dateTime(r.created_at)}</span><strong>{r.status}</strong>{r.provider_message_id&&<small className="w-full break-all text-slate-500">Ref: {r.provider_message_id}</small>}</li>)}</ul>
+  </Card>
 }

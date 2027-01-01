@@ -371,10 +371,9 @@ export default function ApplicationView() {
         row('Full name', app.guarantor_full_name)
         row('Relationship', app.guarantor_relationship)
         row('Phone', app.guarantor_phone)
-        row('National ID', app.guarantor_national_id)
+        row('Guarantor registration', app.guarantor_registration_number)
         // Migration 041 stopped asking for this. A guarantor block that recorded one still shows
         // it on the certificate; one that did not shows nothing rather than an empty row.
-        if (app.guarantor_registration_number) row('Registration no.', app.guarantor_registration_number)
       }
 
       y += 4
@@ -475,7 +474,8 @@ export default function ApplicationView() {
         <div className="card border-amber-300 bg-amber-50">
           <h2 className="font-semibold text-amber-900">Ogeseous Microfinance Co. Ltd needs something from you</h2>
           <p className="mt-1 text-sm text-amber-900">{app.action_required_note ?? app.review_notes}</p>
-          <button className="btn-primary mt-3" disabled={resubmitting} onClick={() => void resubmit()}>
+          <Link className="btn-primary mt-3 mr-2 inline-block" to="/loan/apply">Edit details and documents</Link>
+          <button className="btn-outline mt-3" disabled={resubmitting} onClick={() => void resubmit()}>
             {resubmitting ? 'Sending…' : 'I have provided what was asked'}
           </button>
         </div>
@@ -700,8 +700,7 @@ export default function ApplicationView() {
           <Row label="Guarantor">
             {app.guarantor_full_name ? (
               <>
-                {app.guarantor_full_name} ({app.guarantor_relationship}) · {app.guarantor_phone} · ID{' '}
-                {app.guarantor_national_id}
+                {app.guarantor_full_name} ({app.guarantor_relationship}) · {app.guarantor_phone}
                 {app.guarantor_registration_number && <> · Reg {app.guarantor_registration_number}</>}
               </>
             ) : (

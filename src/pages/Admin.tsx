@@ -63,6 +63,7 @@ export default function AdminShell() {
         <p className="hidden px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400 md:block">
           Workspace
         </p>
+        <div className="hidden px-4 pt-2 md:block"><img src="/logo-mark.webp" alt="Ogeseous Microfinance" className="h-12 w-24 rounded-md bg-white object-contain p-1" /></div>
         <nav
           className="flex gap-1 overflow-x-auto px-2 py-2 md:flex-col md:overflow-x-visible"
           aria-label="Admin"

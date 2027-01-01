@@ -22,7 +22,6 @@ import {
   canStartNewApplication,
   clampNida,
   missingDocuments,
-  needsRegisterLookup,
   nextStep,
   nidaCount,
   nidaCounter,
@@ -117,7 +116,7 @@ const STEP_LIST = WIZARD_STEPS.map((key) => ({ key, label: STEP_LABELS[key] }))
  * document the form had never asked for. A fallback that is stricter than the server would instead
  * ask for one document too many — annoying, and recoverable. Stricter is the right direction to fail.
  */
-const DEFAULT_REQUIRED_DOCS = ['STUDENT_ID', 'NATIONAL_ID', 'GUARANTOR_ID']
+const DEFAULT_REQUIRED_DOCS = ['NATIONAL_ID', 'FORM_FOUR_CERTIFICATE']
 const DEFAULT_GUARANTOR_REQUIRED = true
 
 const num = (s: string): number | null => {
@@ -212,8 +211,6 @@ export default function LoanWizard() {
   const [dirty, setDirty] = useState(false)
 
   // Step 1
-  const [reg, setReg] = useState('')
-  const [lastName, setLastName] = useState('')
   const [declUni, setDeclUni] = useState('')
   const [declName, setDeclName] = useState('')
   const [declReg, setDeclReg] = useState('')
@@ -233,7 +230,8 @@ export default function LoanWizard() {
    * The database refuses it as well — declare_application_student rejects RUCU in migration 017 —
    * because a rule only a form can break is not a rule.
    */
-  const isRucu = needsRegisterLookup(declUni)
+  const [declProgramme, setDeclProgramme] = useState('')
+  const [declYear, setDeclYear] = useState('')
 
   // Step 1 — identity, saved through save_application_identity() once the record is confirmed.
   const [edu, setEdu] = useState('')
@@ -298,7 +296,7 @@ export default function LoanWizard() {
       setGName(d.guarantor_full_name ?? '')
       setGRel(d.guarantor_relationship ?? '')
       setGPhone(d.guarantor_phone ?? '')
-      setGId(d.guarantor_national_id ?? '')
+      setGId(d.guarantor_registration_number ?? '')
       setGAddress(d.guarantor_address ?? '')
     }
     setPhone(p.phone ?? '')
@@ -307,7 +305,9 @@ export default function LoanWizard() {
     setEmRel(p.emergency_contact_relationship ?? '')
     setEmPhone(p.emergency_contact_phone ?? '')
     setDeclName(p.full_name ?? '')
-    setDeclUni(p.university ?? '')
+    setDeclUni(p.university ?? (p.registration_number ? 'OTHER' : 'NONE'))
+    setDeclProgramme(p.programme ?? '')
+    setDeclYear(p.year_of_study ?? '')
     setDeclReg(p.registration_number ?? '')
     setDeclIndex(p.form_four_index_number ?? '')
     // The profile is authoritative for the two identity answers: save_application_identity()
@@ -344,7 +344,7 @@ export default function LoanWizard() {
 
       // Anything already in review belongs to staff. Redirect rather than show an editable form
       // whose server calls would all be refused anyway.
-      if (open && open.status !== 'DRAFT') {
+      if (open && !['DRAFT','ACTION_REQUIRED'].includes(open.status)) {
         nav('/loan/application', { replace: true })
         return
       }
@@ -404,7 +404,7 @@ export default function LoanWizard() {
       setDocs(fetchedDocs)
 
       const facts: DraftFacts = {
-        student_confirmed_at: open?.student_confirmed_at ?? null,
+        student_confirmed_at: open?.verification_method === 'SELF_DECLARED' && (!p.university || !!p.programme && /^[1-9]$/.test(p.year_of_study ?? '')) ? open.student_confirmed_at : null,
         education_level: p.education_level ?? open?.education_level ?? null,
         nida_number: p.nida_number ?? open?.nida_number ?? null,
         amount: open?.amount ?? null,
@@ -457,20 +457,20 @@ export default function LoanWizard() {
   // Validation
   // -------------------------------------------------------------------------------------
 
-  const requiredDocs = policy?.required_documents ?? DEFAULT_REQUIRED_DOCS
+  const requiredDocs = (policy?.required_documents ?? DEFAULT_REQUIRED_DOCS).filter(t => t !== 'STUDENT_ID' || !!profile?.university)
   const guarantorRequired = policy?.guarantor_required ?? DEFAULT_GUARANTOR_REQUIRED
   const attached = useMemo(() => Object.entries(docs).filter(([, v]) => v).map(([k]) => k), [docs])
   const missing = useMemo(() => missingDocuments(requiredDocs, attached), [requiredDocs, attached])
 
   /**
    * Whether step 1 should show the confirmed record or the lookup form. `recheck` is set by the
-   * "Re-check my record" button and cleared by a successful lookup.
+   * "Edit my details" button and cleared by a successful lookup.
    *
    * Declared up here rather than beside the JSX because validate() reads it: on the confirmed
    * branch step 1 carries the education level and the NIDA number, and those are only checkable
    * once there is a record to save them against.
    */
-  const confirmed = !!draft?.student_confirmed_at && !recheck
+  const confirmed = !!draft?.student_confirmed_at && draft.verification_method === 'SELF_DECLARED' && (!profile?.university || !!profile.programme && /^[1-9]$/.test(profile.year_of_study ?? '')) && !recheck
 
   const validate = useCallback(
     (which: WizardStep): Errors => {
@@ -514,7 +514,7 @@ export default function LoanWizard() {
         if (gName.trim().length < 3) e.gName = "Enter your guarantor's full name"
         if (gRel.trim().length < 2) e.gRel = 'State your relationship to the guarantor'
         if (digits(gPhone).length < 9) e.gPhone = 'Enter a number we can reach them on'
-        if (gId.trim().length < 5) e.gId = "Enter the guarantor's National ID number"
+        if (gId.trim().length < 3) e.gId = "Enter the guarantor's registration number"
         if (gAddress.trim().length < 5) e.gAddress = "Enter the guarantor's address"
       }
       if (which === 'documents' && missing.length > 0) {
@@ -551,68 +551,23 @@ export default function LoanWizard() {
 
     if (!declUni) return setErr({ declUni: 'Choose your university' })
 
-    if (isRucu) {
-      if (reg.trim().length < 3) return setErr({ reg: 'Enter your registration number' })
-      if (lastName.trim().length < 2) return setErr({ lastName: 'Enter your last name' })
-      setBusy('lookup')
-
-      // try/catch, NOT .catch(() => []).
-      //
-      // The `.catch` that returned an empty array set the real message and then carried on, so the
-      // very next line saw zero rows and overwrote it with "Student record not found". Every
-      // failure therefore looked like a failed lookup: a permission refusal, an inactive account,
-      // an expired session and a genuinely absent register row all produced the same sentence. The
-      // student was told to check their typing when the server had refused the request, and the
-      // actual cause was thrown away — which is why this bug was hard to diagnose.
-      //
-      // "Record not found" is a real answer from the database and only a real answer. Anything else
-      // reports what the database actually said.
-      type RegisterMatch = {
-        rucu_student_id: string
-        full_name: string
-        registration_number: string
-        programme: string | null
-        year_of_study: string | null
-      }
-      let rows: RegisterMatch[]
-      try {
-        rows = await rpc<RegisterMatch>('verify_student_from_register', {
-          p_registration: reg.trim(),
-          p_last_name: lastName.trim(),
-        })
-      } catch (e) {
-        setBusy(null)
-        return setErr({ form: describeError(e) })
-      }
-      setBusy(null)
-
-      // Zero rows is the documented "no match". It must never be turned into a record, and the
-      // wording says exactly what to check so the student does not simply try a different name.
-      if (rows.length === 0) {
-        return setErr({ form: 'Student record not found. Please check your registration number and last name.' })
-      }
-      setNote(`Student found: ${rows[0].full_name}. These details come from the RUCU register and cannot be edited here.`)
-      await load()
-      // Stay on step 1. The record is confirmed now, but the education level and NIDA number are
-      // not, and identityStepDone() would refuse to call step 1 finished without them. Moving on
-      // to step 2 here would put the student one save away from a form they cannot complete.
-      go('student')
-      return
-    }
-
     const e: Errors = {}
     if (declName.trim().length < 3) e.declName = 'Enter your full name as it appears on your registration'
-    if (declReg.trim().length < 3) e.declReg = 'Enter your registration number'
+    if (declUni !== 'NONE' && declReg.trim().length < 3) e.declReg = 'Enter your registration number'
     if (declIndex.trim().length < 3) e.declIndex = 'Enter your Form Four Index Number'
+    if (declUni !== 'NONE' && !declProgramme.trim()) e.declProgramme = 'Enter your programme'
+    if (declUni !== 'NONE' && !/^[1-9]$/.test(declYear)) e.declYear = 'Enter a valid year (1-9)'
     setErr(e)
     if (hasErrors(e)) return
 
     setBusy('lookup')
-    const { error } = await supabase.rpc('declare_application_student', {
+    const { error } = await supabase.rpc('declare_application_customer', {
       p_university: declUni,
       p_full_name: declName.trim(),
       p_registration: declReg.trim(),
       p_form_four_index: declIndex.trim(),
+      p_programme: declProgramme.trim(),
+      p_year_of_study: declYear,
     })
     setBusy(null)
     if (error) return setErr({ form: describeError(error) })
@@ -718,11 +673,11 @@ export default function LoanWizard() {
     // Five arguments. save_application_guarantor() no longer takes a registration number:
     // migration 041 dropped the six-argument form so the form and the database cannot disagree
     // about what a guarantor is.
-    const { error } = await supabase.rpc('save_application_guarantor', {
+    const { error } = await supabase.rpc('save_customer_guarantor', {
       p_full_name: gName.trim(),
       p_relationship: gRel.trim(),
       p_phone: gPhone.trim(),
-      p_national_id: gId.trim(),
+      p_registration_number: gId.trim(),
       p_address: gAddress.trim(),
     })
     setBusy(null)
@@ -810,6 +765,12 @@ export default function LoanWizard() {
     if (loanSave.error) return setErr({ form: describeError(loanSave.error) })
 
     setBusy('submit')
+    if (draft.status === 'ACTION_REQUIRED') {
+      const {error}=await supabase.rpc('resubmit_application',{p_id:draft.id})
+      setBusy(null)
+      if(error) return setErr({form:describeError(error)})
+      setDirty(false); nav('/loan/application',{replace:true}); return
+    }
     const { data, error } = await supabase.rpc('submit_loan_application', {
       p_id: draft.id,
       p_terms_accepted: true,
@@ -960,47 +921,29 @@ export default function LoanWizard() {
       {/* ---------------------------------------------------------------- step 1 */}
       {step === 'student' && (
         <Card
-          title="Step 1 — Student"
-          hint="Find your record so the application carries the details Ogeseous Microfinance Co. Ltd already holds."
+          title="Step 1 — Applicant"
+          hint="Enter your own details. Staff review supporting documents manually."
         >
           {confirmed ? (
             <>
               <dl className="grid gap-4 sm:grid-cols-2">
-                <ReadOnly label="Full name" value={profile?.full_name} hint="From the register" />
+                <ReadOnly label="Full name" value={profile?.full_name} />
                 <ReadOnly label="University" value={universityName(profile?.university)} />
                 <ReadOnly label="Registration number" value={profile?.registration_number} />
                 <ReadOnly
                   label="Programme"
                   value={draft?.programme ?? profile?.programme}
-                  hint={draft?.programme ?? profile?.programme ? undefined : 'Not in the register'}
+                  hint={draft?.programme ?? profile?.programme ? undefined : 'Not applicable / not supplied'}
                 />
                 <ReadOnly label="Year of study" value={draft?.year_of_study ?? profile?.year_of_study} />
                 <ReadOnly label="Form Four index number" value={profile?.form_four_index_number} />
-                {draft?.verification_method === 'RUCU_REGISTER' && (
-                  <div className="sm:col-span-2 space-y-2">
-                    <label className="block text-sm font-medium">Form Four Index Number (self-reported; staff must verify)</label>
-                    <input className="input" value={declIndex} onChange={(e) => setDeclIndex(e.target.value)} placeholder="S0000/0000/2022" />
-                    <button type="button" className="btn-outline" disabled={busy !== null || !declIndex.trim()} onClick={async () => {
-                      setBusy('index')
-                      setErr({})
-                      try {
-                        const { error } = await supabase.rpc('submit_rucu_form_four_index', { p_index: declIndex.trim() })
-                        if (error) throw error
-                        await load()
-                        setNote('Form Four index submitted for staff verification.')
-                      } catch (e) { setErr({ form: describeError(e) }) }
-                      finally { setBusy(null) }
-                    }}>{busy === 'index' ? 'Saving…' : 'Save Form Four Index Number'}</button>
-                    <p className="text-xs text-slate-500">This does not verify your identity. Staff must confirm the number against supporting documents.</p>
-                  </div>
-                )}
               </dl>
               <p className="mt-4 text-xs text-slate-500">
                 Confirmed {dateTime(draft?.student_confirmed_at)} by{' '}
                 {draft?.verification_method === 'RUCU_REGISTER'
                   ? 'matching the RUCU register'
                   : 'your own declaration, to be confirmed by staff during review'}
-                . Register identity details are read-only. You may submit your Form Four index above for staff review.
+                . You can correct your details before submission.
               </p>
 
               {/* Identity. Two fields, both required before the application can be submitted:
@@ -1078,7 +1021,7 @@ export default function LoanWizard() {
                   type="button"
                   title="Check the record again, for example if the register has been corrected"
                 >
-                  Re-check my record
+                  Edit my details
                 </button>
               </div>
             </>
@@ -1090,7 +1033,8 @@ export default function LoanWizard() {
                   value={declUni}
                   onChange={(e) => { setDeclUni(e.target.value); setDirty(true); setErr({}) }}
                 >
-                  <option value="">Select your university</option>
+                  <option value="">Select applicant education status</option>
+                  <option value="NONE">Not currently a student / no university</option>
                   {site.universities.map((u) => (
                     <option key={u.code} value={u.code}>
                       {u.name}
@@ -1099,47 +1043,18 @@ export default function LoanWizard() {
                 </select>
               </Field>
 
-              {!declUni ? (
-                <p className="mt-4 text-sm text-slate-600">
-                  Choose your university above. Ruaha Catholic University students are found in the
-                  RUCU register; students of the other universities enter their details themselves.
-                </p>
-              ) : isRucu ? (
                 <div className="space-y-3">
-                  <p className="text-sm text-slate-600">
-                    Ruaha Catholic University students are checked against the RUCU register, so your
-                    details come from the register rather than from what you type. Both fields must
-                    match it exactly: a shared surname on its own is not enough, and neither is a
-                    registration number on its own.
-                  </p>
-                  <Field label="Registration Number" error={err.reg}>
-                    <input className="input mt-1" value={reg} onChange={(e) => { setReg(e.target.value); setDirty(true) }} />
-                  </Field>
-                  <Field label="Last Name" error={err.lastName}>
-                    <input className="input mt-1" value={lastName} onChange={(e) => { setLastName(e.target.value); setDirty(true) }} />
-                  </Field>
-                  <button className="btn-primary" disabled={busy !== null} onClick={() => void runLookup()}>
-                    {busy === 'lookup' ? 'Searching…' : 'Find my student record'}
-                  </button>
-                  <p className="text-xs text-slate-500">
-                    If nothing is found, nothing is created and no application is started. Contact
-                    the Ogeseous Microfinance Co. Ltd office if your record should be there and is not.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-sm text-slate-600">
-                    Mkwawa University College and Iringa University have no register with Ogeseous Microfinance Co. Ltd, so
-                    you enter your own details here. Staff confirm them, together with your documents,
-                    while reviewing your application. Nothing you type on this page is treated as
-                    verified.
-                  </p>
+                  <p className="text-sm text-slate-600">Enter your details manually. University is not required for non-students.</p>
                   <Field label="Full Name" error={err.declName}>
                     <input className="input mt-1" value={declName} onChange={(e) => { setDeclName(e.target.value); setDirty(true) }} />
                   </Field>
+                  {declUni && declUni !== 'NONE' && <>
                   <Field label="Registration Number" error={err.declReg}>
                     <input className="input mt-1" value={declReg} onChange={(e) => { setDeclReg(e.target.value); setDirty(true) }} />
                   </Field>
+                  <Field label="Programme of study" error={err.declProgramme}><input className="input mt-1" value={declProgramme} onChange={e => {setDeclProgramme(e.target.value); setDirty(true)}} /></Field>
+                  <Field label="Year of study" error={err.declYear}><select className="input mt-1" value={declYear} onChange={e => {setDeclYear(e.target.value); setDirty(true)}}><option value="">Select year</option>{Array.from({length:9},(_,i)=>i+1).map(y=><option key={y} value={y}>{y}</option>)}</select></Field>
+                  </>}
                   <Field label="Form Four Index Number" error={err.declIndex}>
                     <input className="input mt-1" value={declIndex} onChange={(e) => { setDeclIndex(e.target.value); setDirty(true) }} />
                   </Field>
@@ -1147,7 +1062,6 @@ export default function LoanWizard() {
                     {busy === 'lookup' ? 'Saving…' : 'Continue'}
                   </button>
                 </div>
-              )}
             </>
           )}
         </Card>
@@ -1301,7 +1215,7 @@ export default function LoanWizard() {
             <Field label="Guarantor phone number" error={err.gPhone}>
               <input className="input mt-1" inputMode="tel" value={gPhone} onChange={(e) => { setGPhone(e.target.value); setDirty(true) }} />
             </Field>
-            <Field label="Guarantor National ID number" error={err.gId}>
+            <Field label="Guarantor registration number" error={err.gId}>
               <input className="input mt-1" value={gId} onChange={(e) => { setGId(e.target.value); setDirty(true) }} />
             </Field>
             <Field label="Guarantor address" error={err.gAddress}>
@@ -1327,7 +1241,7 @@ export default function LoanWizard() {
         >
           <div className="space-y-4">
             {err.docs && <ErrorNote error={err.docs} />}
-            {APP_DOC_TYPES.map((t) => {
+            {APP_DOC_TYPES.filter(t => t !== 'GUARANTOR_ID' && (t !== 'STUDENT_ID' || !!profile?.university)).map((t) => {
               const d = docs[t]
               const required = requiredDocs.includes(t)
               return (
@@ -1411,10 +1325,10 @@ export default function LoanWizard() {
               </Row>
               <Row label="Registration number">{profile?.registration_number ?? '—'}</Row>
               <Row label="Programme">
-                {draft?.programme ?? profile?.programme ?? <span className="text-slate-500">Not in the register</span>}
+                {draft?.programme ?? profile?.programme ?? <span className="text-slate-500">Not applicable / not supplied</span>}
               </Row>
               <Row label="Year of study">
-                {draft?.year_of_study ?? profile?.year_of_study ?? <span className="text-slate-500">Not in the register</span>}
+                {draft?.year_of_study ?? profile?.year_of_study ?? <span className="text-slate-500">Not applicable / not supplied</span>}
               </Row>
               <Row label="Education level">
                 {edu ? (EDUCATION_LABELS[edu.trim().toUpperCase()] ?? edu) : <span className="text-red-600">Not entered — return to Student</span>}
@@ -1443,16 +1357,7 @@ export default function LoanWizard() {
               <Row label="Guarantor">
                 {gName ? (
                   <>
-                    {gName} ({gRel}) · {gPhone} · ID {gId} · {gAddress}
-                    {/* Historical only: migration 041 stopped asking for this. A draft that
-                        recorded one before then still shows it, so nothing on the review screen
-                        disappears simply because the field was retired. */}
-                    {draft?.guarantor_registration_number && (
-                      <>
-                        {' '}
-                        · Reg {draft.guarantor_registration_number}
-                      </>
-                    )}
+                    {gName} ({gRel}) · {gPhone} · Reg {gId} · {gAddress}
                   </>
                 ) : (
                   <span className="text-slate-500">None</span>

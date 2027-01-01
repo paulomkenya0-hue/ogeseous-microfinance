@@ -106,12 +106,12 @@ const SECURITY_FIELDS: Field[] = [
   },
 ]
 
-/** Module 8/9 SMS controls. sms_enabled is intentionally false until a manager configures Twilio secrets. */
+/** Module 8/9 SMS controls. sms_enabled is intentionally false until a manager configures DARSMS secrets. */
 const SMS_FIELDS: Field[] = [
   {
     key: 'sms_enabled',
     label: 'SMS enabled',
-    hint: 'true or false. This does not create or validate Twilio credentials; those live only in Supabase Secrets.',
+    hint: 'true or false. This does not create or validate DARSMS credentials; those live only in Supabase Secrets.',
     kind: 'bool',
   },
   {
@@ -151,12 +151,6 @@ const APPLICATION_FIELDS: Field[] = [
     label: 'Guarantor required',
     hint: 'true or false. When false, step 5 becomes optional and the wizard will submit without a guarantor.',
     kind: 'bool',
-  },
-  {
-    key: 'required_application_documents',
-    label: 'Required application documents',
-    hint: `Comma separated, from ${APP_DOC_TYPES.join(', ')}. Leave empty to require nothing. Cleared here means no document can block submission.`,
-    kind: 'docs',
   },
 ]
 
@@ -419,7 +413,7 @@ export default function AdminSettings() {
             {grouped(SECURITY_FIELDS)}
           </Card>
 
-          <Card title="SMS reminders" hint="Twilio delivery requires Supabase secrets, an SMS-enabled setting, and an Edge Function invocation. The browser never holds provider credentials.">
+          <Card title="SMS reminders" hint="DARSMS delivery requires Supabase secrets, an SMS-enabled setting, and an Edge Function invocation. The browser never holds provider credentials.">
             {grouped(SMS_FIELDS)}
             <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
               Default is not enabled. Configure <b>TWILIO_ACCOUNT_SID</b>, <b>TWILIO_AUTH_TOKEN</b>,

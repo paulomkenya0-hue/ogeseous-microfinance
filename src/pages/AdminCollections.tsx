@@ -77,7 +77,7 @@ export default function AdminCollections() {
         return
       }
       setNotice(
-        `SMS queued (${String(data ?? '')}). It is not sent until SMS is enabled and a worker invokes the Supabase Edge Function with Twilio secrets configured.`,
+        `SMS queued (${String(data ?? '')}). It is not sent until SMS is enabled and a worker invokes the Supabase Edge Function with DARSMS secrets configured.`,
       )
       return
     }

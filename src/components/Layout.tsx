@@ -16,7 +16,7 @@ export function Logo({ light = false }: { light?: boolean }) {
   const [first, ...rest] = site.proseName.split(' ')
   return (
     <Link to="/" className="flex shrink-0 items-center gap-2" aria-label={site.name}>
-      <img src="/favicon.svg" alt="" className="h-9 w-9 shrink-0" />
+      <img src="/logo-mark.webp" alt="" className="h-12 w-16 shrink-0 rounded-lg bg-white object-contain p-1" />
       <span className="leading-tight">
         <span
           className={`block text-[15px] font-extrabold tracking-tight ${

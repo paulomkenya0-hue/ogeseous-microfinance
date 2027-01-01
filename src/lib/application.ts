@@ -34,35 +34,9 @@ export const APPLICATION_STATUSES = [
 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number]
 
-// ---------------------------------------------------------------------------------------
-// Which university a student says they attend decides how step 1 behaves.
-//
-// Ruaha Catholic University is the only institution Ogeseous Microfinance Co. Ltd holds a register for
-// (public.rucu_students). Its students are found by registration number and last name, and their
-// name, registration number, programme and year of study are then read-only because they come from
-// the register rather than from the keyboard.
-//
-// The other two have no register with Ogeseous Microfinance Co. Ltd, so their students enter their own details and staff
-// confirm them during review. That is a weaker claim on purpose, and it is recorded as
-// SELF_DECLARED, which is why the confirmed panel words the two differently.
-//
-// RUCU is missing from DECLARABLE_UNIVERSITIES on purpose. It used to appear in the declaration
-// dropdown, which meant a student could claim to be an RUCU student and type their own name and
-// registration number — writing RUCU details into their profile with the register never consulted.
-// declare_application_student() refuses RUCU as well (migration 017), because a rule only a form can
-// break is not a rule.
-// ---------------------------------------------------------------------------------------
-export const DECLARABLE_UNIVERSITIES = ['MKWAWA', 'IU'] as const
-
-/**
- * True when this university must go through the RUCU register lookup.
- *
- * Compared loosely and trimmed, because the value arrives from a <select> that a browser and a
- * restored profile can both fill in inconsistently. RUCU is the only answer that is true; an empty
- * value is false, and the wizard treats that as "nothing chosen yet" rather than as a branch.
- */
-export const needsRegisterLookup = (university: string | null | undefined): boolean =>
-  (university ?? '').trim().toUpperCase() === 'RUCU'
+// All applicants enter their own details. Staff verify them manually (migration 045).
+export const DECLARABLE_UNIVERSITIES = ['RUCU', 'MKWAWA', 'IU', 'OTHER'] as const
+export const needsRegisterLookup = (_university: string | null | undefined): boolean => false
 
 /**
  * NOT_APPLIED is deliberately absent from the list above, and that is not an oversight: it is not a
@@ -287,7 +261,7 @@ export function nidaError(v: string | null | undefined): string | null {
  */
 export const clampNida = (v: string): string => digits(v).slice(0, NIDA_DIGITS)
 
-export const APP_DOC_TYPES = ['STUDENT_ID', 'NATIONAL_ID', 'GUARANTOR_ID', 'OTHER'] as const
+export const APP_DOC_TYPES = ['STUDENT_ID', 'NATIONAL_ID', 'FORM_FOUR_CERTIFICATE', 'GUARANTOR_ID', 'OTHER'] as const
 export type AppDocType = (typeof APP_DOC_TYPES)[number]
 
 /**
@@ -299,13 +273,15 @@ export type AppDocType = (typeof APP_DOC_TYPES)[number]
 export const APP_DOC_LABELS: Record<AppDocType, string> = {
   STUDENT_ID: 'Student ID',
   NATIONAL_ID: 'National ID (NIDA)',
-  GUARANTOR_ID: 'Guarantor ID',
+  FORM_FOUR_CERTIFICATE: 'Applicant Form Four certificate',
+  GUARANTOR_ID: 'Legacy guarantor ID',
   OTHER: 'Other supporting document',
 }
 
 export const APP_DOC_HINTS: Record<AppDocType, string> = {
   STUDENT_ID: 'The student identity card issued by your university. Both sides in one photo if the card has printing on the back.',
   NATIONAL_ID: 'Your NIDA National Identification Card, both sides in one photo. The 20-digit number you entered on step 1 must match it.',
+  FORM_FOUR_CERTIFICATE: 'Upload your own Form Four certificate, clear and complete.',
   GUARANTOR_ID: 'The National Identification Card of the guarantor you named — the same person whose full name and phone number you entered.',
   OTHER: 'Anything else you think we should see, for example a bursary letter or a fee structure. Optional unless your loan officer asks for it.',
 }
@@ -629,7 +605,7 @@ export function guarantorStepDone(d: DraftFacts, required: boolean): boolean {
     present(d.guarantor_full_name, 3) &&
     present(d.guarantor_relationship, 2) &&
     digits(d.guarantor_phone).length >= 9 &&
-    present(d.guarantor_national_id, 5) &&
+    present(d.guarantor_registration_number, 3) &&
     present(d.guarantor_address, 5)
   )
 }

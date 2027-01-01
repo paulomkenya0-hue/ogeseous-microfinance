@@ -27,8 +27,8 @@ const FEATURES: [string, string][] = [
     'Register once and complete a six-step application online. You can stop and come back — nothing is sent until you submit.',
   ],
   [
-    'Verified, not self-declared',
-    'RUCU students are matched against the university register, so the name, programme and registration number on your file are the register’s own.',
+    'Human-reviewed applications',
+    'Applicants enter their details manually. Staff review identity and supporting documents before approving a loan.',
   ],
   [
     'Terms shown before you accept',
@@ -59,8 +59,8 @@ const STEPS: [string, string, string][] = [
   ],
   [
     '02',
-    'Find your student record',
-    'Enter your registration number and last name. RUCU students are matched against the register and their name, programme and year come back read-only. Students of Mkwawa University College and Iringa University enter their own details, which staff confirm. If a read-only detail is wrong, staff correct it for you — you cannot edit it yourself, by design.',
+    'Enter your personal details',
+    'Enter your name and Form Four index. Students also enter their registration number, programme and year of study. University is optional for non-students. Staff verify your documents manually.',
   ],
   [
     '03',
@@ -105,14 +105,13 @@ export function Home() {
             {/* White on the dark end of the banner: 11.9:1. The gradient never gets lighter than
                 #0072bb, where white still holds 5.10:1. */}
             <h1 className="mt-4 text-4xl font-extrabold leading-[1.06] tracking-tight text-white md:text-5xl">
-              Student Loans for a Brighter Future
+              Your next step starts with clear loan terms
             </h1>
 
             {/* brand-50 (#eaf4fb), not white/90: the alpha blend drops below 4.5:1 over the
                 lightest part of the gradient, the solid token does not. */}
             <p className="mt-4 max-w-lg text-base leading-relaxed text-brand-50">
-              Ogeseous Microfinance Co. Ltd provides student-focused financial support designed to
-              help eligible university students pursue their education.
+              Apply for financial support online, whether you are a student or not. Review your loan terms before you accept and track every repayment in your account.
             </p>
 
             <div className="mt-7 flex flex-wrap gap-3">
@@ -127,7 +126,7 @@ export function Home() {
             {/* One clean line. `overflow-x-auto` keeps the three pills together on a 320px
                 screen instead of letting them rag into three rows. */}
             <ul className="mt-7 flex gap-x-6 overflow-x-auto whitespace-nowrap text-sm text-brand-50">
-              {['No collateral', 'Published repayment schedule', 'Track it with your number'].map(
+              {['Manual application review', 'Published repayment schedule', 'Track it with your number'].map(
                 (t) => (
                   <li key={t} className="flex shrink-0 items-center gap-2">
                     <span aria-hidden="true" className="text-gold-300">
@@ -147,6 +146,7 @@ export function Home() {
           {/* Glass portal preview. Sample data, labelled as such, so nothing here can be
               mistaken for a real student's file. */}
           <div className="card-glass text-navy">
+            <img src="/logo.webp" alt="Ogeseous Microfinance" className="mb-5 h-24 w-32 rounded-lg bg-white object-contain p-2" />
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
@@ -164,7 +164,7 @@ export function Home() {
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <div className="col-span-2">
                 <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                  Student record · read-only
+                  Applicant details · sample
                 </dt>
                 <dd className="mt-1 flex items-center gap-1.5 font-semibold text-navy">
                   <span aria-hidden="true" className="text-accent-600">
@@ -250,9 +250,7 @@ export function Home() {
                 Supported universities
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                <span className="font-semibold text-navy">Eligibility:</span> you must be a
-                confirmed student of one of the institutions below and meet Ogeseous Microfinance
-                Co. Ltd requirements. Applying is not approval — a member of staff reviews every
+                <span className="font-semibold text-navy">Eligibility:</span> students and non-students can apply, subject to Ogeseous Microfinance Co. Ltd requirements. Applying is not approval — a member of staff reviews every
                 application.
               </p>
             </div>
@@ -377,19 +375,19 @@ const Info = () => {
 
 export function About() {
   const points: [string, string][] = [
-    ['Our purpose', 'To provide student-focused financial support for eligible university students.'],
+    ['Our purpose', 'To provide financial support for eligible applicants, including students and non-students.'],
     [
       'Who we serve',
-      'Students of Ruaha Catholic University, Mkwawa University College and Iringa University, subject to confirmation of student status.',
+      'Students and non-students, subject to the company’s eligibility criteria and manual review.',
     ],
     ['Our process', 'Register once, then apply in six steps and track your application from your account or from the public tracking page.'],
     [
       'How we check identity',
-      'RUCU students are matched against the university student register. Students at the other supported universities are checked by staff against the documents they upload.',
+      'All applicants enter their details manually and staff review identity against the supporting documents.',
     ],
     [
       'What we never do',
-      'We never allow a student to edit a name, university or registration number that came from the register, we never treat a completed form as a submitted application, and we never approve an application automatically.',
+      'We never treat a completed draft as a submitted application, and we never approve an application automatically.',
     ],
   ]
 
@@ -537,7 +535,7 @@ export function Legal({ title }: { title: string }) {
         ['Every staff action is logged', 'Approvals, rejections, disbursements, repayments, reversals, role changes and account suspensions are written to an audit log with the acting staff member and the time.'],
       ]
     : [
-        ['Who may apply', 'Students of Ruaha Catholic University, Mkwawa University College or Iringa University. RUCU students are matched against the student register; students of the other two are confirmed by staff from their documents during review.'],
+        ['Who may apply', 'Students and non-students may apply. Staff check the details and documents manually before approval.'],
         ['Approval is not automatic', 'Every application is reviewed by a person. Being a student does not entitle you to a loan, and nothing on the form is approved automatically.'],
         ['Nothing is submitted until you say so', 'What you type is saved as you go, but a draft is invisible to Ogeseous Microfinance Co. Ltd and cannot be reviewed. Review begins only when you submit on the last step, after confirming the information is true and correct.'],
         ['Amount and term', 'The permitted amount and the repayment periods are set by Ogeseous Microfinance Co. Ltd and displayed on the application form before you submit.'],

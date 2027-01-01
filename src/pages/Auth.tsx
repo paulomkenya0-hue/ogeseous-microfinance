@@ -17,6 +17,7 @@ import {
 const Box = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="mx-auto max-w-md px-4 py-12">
     <div className="card">
+      <img src="/logo.webp" alt="Ogeseous Microfinance" className="mx-auto mb-5 h-28 w-44 object-contain" />
       <h1 className="mb-4 text-2xl font-bold text-navy">{title}</h1>
       {!configured && (
         <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">

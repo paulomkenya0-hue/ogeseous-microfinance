@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "npm run typecheck && npm run test && vite build"
+    "verify": "npm run typecheck && npm run test && vite build",
+    "test:smoke": "node --experimental-strip-types --test tests/manual-applicants.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

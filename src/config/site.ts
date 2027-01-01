@@ -14,7 +14,7 @@ export const site = {
   name: 'OGESEOUS MICROFINANCE CO. LTD',
   /** How the institution is named in a sentence, as opposed to the logo lockup above. */
   proseName: 'Ogeseous Microfinance Co. Ltd',
-  tagline: 'Empowering Students, Building Futures',
+  tagline: 'Accessible finance. Clear terms.',
   /**
    * The original poster asset: a general-services advert (crown, globe, agro-finance and
    * trucking icons) that is unreadable at navbar size and advertises lending this student-loan
@@ -22,23 +22,24 @@ export const site = {
    * the hero shows a portal preview. Kept as the slot for a real wordmark: drop the file into
    * public/ and point this at it when one exists.
    */
-  logoUrl: '/logo.jpg' as string,
+  logoUrl: '/logo.webp' as string,
   copyright: '© Paulo Mkenya',
   developer: 'Developed by Paulo Mkenya',
 
   // TODO(OGESEOUS): all four are still empty and render as placeholders in the footer and on
   // /about and /contact. Fill them in, or set them in /admin/settings.
   contact: {
-    phone: '',
-    email: '',
-    address: '',
-    hours: '',
+    phone: '0622833881',
+    email: 'ogesaanthony664@gmail.com',
+    address: 'ILALA-IRINGA',
+    hours: '24/7',
   },
 
   universities: [
     { name: 'Ruaha Catholic University', code: 'RUCU' },
     { name: 'Mkwawa University College', code: 'MKWAWA' },
     { name: 'Iringa University', code: 'IU' },
+    { name: 'Other / not listed', code: 'OTHER' },
   ],
 } as const
 

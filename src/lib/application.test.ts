@@ -72,9 +72,9 @@ const REQUIRED = ['STUDENT_ID', 'NATIONAL_ID', 'GUARANTOR_ID']
 const OPTS = { guarantorRequired: true, requiredDocs: REQUIRED }
 
 describe('which step 1 branch a university selects', () => {
-  it('sends RUCU to the register lookup', () => {
+  it('allows manual RUCU declaration', () => {
     // The only university OGESEOUS holds a register for.
-    expect(needsRegisterLookup('RUCU')).toBe(true)
+    expect(needsRegisterLookup('RUCU')).toBe(false)
   })
 
   it('lets the other universities be entered by the student', () => {
@@ -92,8 +92,8 @@ describe('which step 1 branch a university selects', () => {
   it('tolerates a value that arrives padded or in another case', () => {
     // The value comes from a <select> and from a restored profile row, so it is not worth
     // failing a student's application over whitespace or casing.
-    expect(needsRegisterLookup('rucu')).toBe(true)
-    expect(needsRegisterLookup(' RUCU ')).toBe(true)
+    expect(needsRegisterLookup('rucu')).toBe(false)
+    expect(needsRegisterLookup(' RUCU ')).toBe(false)
   })
 
   it('does not offer RUCU as something a student may declare', () => {
@@ -263,14 +263,14 @@ describe('per-step completeness', () => {
   })
 
   it('rejects a guarantor with a missing field only while the guarantor is required', () => {
-    const incomplete = { ...FULL, guarantor_national_id: null }
+    const incomplete = { ...FULL, guarantor_registration_number: null }
     expect(guarantorStepDone(incomplete, true)).toBe(false)
     expect(guarantorStepDone(incomplete, false)).toBe(true)
     // A guarantor is not necessarily a student, so the registration number is no longer part of
     // this: migration 041 removed it from the form, from save_application_guarantor() and from
     // submit validation. The historical column is still on the draft and still shown on the
     // review step; it is simply no longer a condition of anything.
-    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: null }, true)).toBe(true)
+    expect(guarantorStepDone({ ...FULL, guarantor_registration_number: null }, true)).toBe(false)
     expect(guarantorStepDone({ ...FULL, guarantor_registration_number: 'HD/2021/00123' }, true)).toBe(
       true,
     )
@@ -304,12 +304,12 @@ describe('a draft may exist before the loan amount is known', () => {
     expect(loanStepDone({ ...FULL, amount: 1 })).toBe(true)
   })
 
-  it('keeps the university branch intact for RUCU, MUCE (MKWAWA) and IU', () => {
-    expect(needsRegisterLookup('RUCU')).toBe(true)
+  it('allows manual declaration for every university', () => {
+    expect(needsRegisterLookup('RUCU')).toBe(false)
     expect(needsRegisterLookup('MKWAWA')).toBe(false)
     expect(needsRegisterLookup('IU')).toBe(false)
     // The IDs the wizard sends must be the values the database accepts.
-    expect([...DECLARABLE_UNIVERSITIES]).toEqual(['MKWAWA', 'IU'])
+    expect([...DECLARABLE_UNIVERSITIES]).toEqual(['RUCU', 'MKWAWA', 'IU', 'OTHER'])
   })
 })
 
@@ -668,3 +668,7 @@ describe('isMyTurn', () => {
     expect(isMyTurn('MANAGER', undefined)).toBe(false)
   })
 })
+
+ it('recognizes the applicant Form Four certificate as its own document', () => {
+   expect(missingDocuments(['NATIONAL_ID','FORM_FOUR_CERTIFICATE'], ['NATIONAL_ID','GUARANTOR_ID'])).toEqual(['FORM_FOUR_CERTIFICATE'])
+ })

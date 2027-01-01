@@ -1,3 +1,5 @@
+> **Current upgrade:** Read [UPGRADE_GUIDE.md](UPGRADE_GUIDE.md) and [UPGRADE_AUDIT.md](UPGRADE_AUDIT.md) first. Older documentation below describes the historical baseline, including obsolete RUCU and Twilio workflows.
+
 # OGESEOUS MICROFINANCE
 
 © Paulo Mkenya · Developed by Paulo Mkenya

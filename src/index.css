@@ -273,3 +273,10 @@
     @apply mt-3;
   }
 }
+
+/* OGESEOUS brand polish: preserve existing component layout and accessible focus states. */
+body { background: radial-gradient(ellipse at top left, #edf4ff 0%, #f7f9fc 48%); }
+.input { min-height: 44px; }
+.btn-primary, .btn-outline { min-height: 42px; }
+.btn-primary { box-shadow: 0 4px 12px rgba(12,48,111,.15); }
+@media (max-width: 640px) { input, select, textarea { font-size: 16px !important; } }
