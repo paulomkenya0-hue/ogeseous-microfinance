@@ -96,11 +96,8 @@ describe('which step 1 branch a university selects', () => {
     expect(needsRegisterLookup(' RUCU ')).toBe(false)
   })
 
-  it('does not offer RUCU as something a student may declare', () => {
-    // The specific hole this closes: RUCU used to be an option in the declaration dropdown, so a
-    // student could type their own name and registration number for an institution that does have a
-    // register. declare_application_student() now refuses it in the database as well.
-    expect(DECLARABLE_UNIVERSITIES).not.toContain('RUCU' as never)
+  it('allows RUCU students to declare their details manually', () => {
+    expect(DECLARABLE_UNIVERSITIES).toContain('RUCU')
   })
 })
 
